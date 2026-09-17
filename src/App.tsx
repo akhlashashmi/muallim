@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Sparkles } from 'lucide-react';
 import type { ChatMessage, TeacherGender, GradeLevel, ActiveView } from './types/api';
-import { resolveApiKey, saveApiKey, sendChatMessageDirect } from './lib/gemini-rest';
+import {
+  resolveApiKey,
+  saveApiKey,
+  resolveChatModel,
+  saveChatModel,
+  sendChatMessageDirect,
+} from './lib/gemini-rest';
+import { resolveLiveModel, saveLiveModel } from './lib/gemini-live-client';
 import { useLiveAudioCall } from './hooks/useLiveAudioCall';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -16,6 +23,8 @@ interface AppSettings {
   gradeLevel: GradeLevel;
   voiceName: string;
   apiKey: string;
+  chatModel: string;
+  liveModel: string;
 }
 
 function loadSavedSettings(): AppSettings {
@@ -36,12 +45,16 @@ function loadSavedSettings(): AppSettings {
   }
 
   const key = resolveApiKey();
+  const chatModel = resolveChatModel();
+  const liveModel = resolveLiveModel();
 
   return {
     teacherGender: gender,
     gradeLevel: grade,
     voiceName: voice || (gender === 'male' ? 'Puck' : 'Aoede'),
     apiKey: key,
+    chatModel,
+    liveModel,
   };
 }
 
@@ -59,6 +72,8 @@ export default function App() {
     gradeLevel?: GradeLevel;
     voiceName?: string;
     apiKey?: string;
+    chatModel?: string;
+    liveModel?: string;
   }) => {
     setSettings((prev) => {
       const nextGender = updates.teacherGender ?? prev.teacherGender;
@@ -71,16 +86,22 @@ export default function App() {
             : 'Aoede'
           : prev.voiceName);
       const nextKey = updates.apiKey !== undefined ? updates.apiKey.trim() : prev.apiKey;
+      const nextChatModel =
+        updates.chatModel !== undefined ? updates.chatModel.trim() : prev.chatModel;
+      const nextLiveModel =
+        updates.liveModel !== undefined ? updates.liveModel.trim() : prev.liveModel;
 
-      if (updates.apiKey !== undefined) {
-        saveApiKey(nextKey);
-      }
+      if (updates.apiKey !== undefined) saveApiKey(nextKey);
+      if (updates.chatModel !== undefined) saveChatModel(nextChatModel);
+      if (updates.liveModel !== undefined) saveLiveModel(nextLiveModel);
 
       const updated = {
         teacherGender: nextGender,
         gradeLevel: nextGrade,
         voiceName: nextVoice,
         apiKey: nextKey,
+        chatModel: nextChatModel,
+        liveModel: nextLiveModel,
       };
 
       try {
@@ -118,6 +139,7 @@ export default function App() {
       voiceName: settings.voiceName,
       teacherGender: settings.teacherGender,
       gradeLevel: settings.gradeLevel,
+      liveModel: settings.liveModel,
     });
   };
 
@@ -142,6 +164,7 @@ export default function App() {
         history: messages,
         teacherGender: settings.teacherGender,
         gradeLevel: settings.gradeLevel,
+        chatModel: settings.chatModel,
       });
 
       setMessages((prev) =>
@@ -257,6 +280,8 @@ export default function App() {
               gradeLevel={settings.gradeLevel}
               voiceName={settings.voiceName}
               apiKey={settings.apiKey}
+              chatModel={settings.chatModel}
+              liveModel={settings.liveModel}
               onUpdate={handleUpdateSettings}
             />
           )}

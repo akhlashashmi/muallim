@@ -1,6 +1,31 @@
 import type { TeacherGender, GradeLevel } from '../types/api';
 import { buildSystemInstruction } from './instructions';
 
+export const GEMINI_LIVE_MODEL_STORAGE = 'gemini_live_model_v1';
+export const DEFAULT_LIVE_MODEL = 'gemini-3.8-live';
+
+export function resolveLiveModel(): string {
+  const envModel = import.meta.env.VITE_GEMINI_LIVE_MODEL?.toString().trim();
+  if (envModel) return envModel;
+  try {
+    return localStorage.getItem(GEMINI_LIVE_MODEL_STORAGE)?.trim() || DEFAULT_LIVE_MODEL;
+  } catch {
+    return DEFAULT_LIVE_MODEL;
+  }
+}
+
+export function saveLiveModel(model: string): void {
+  try {
+    if (model.trim()) {
+      localStorage.setItem(GEMINI_LIVE_MODEL_STORAGE, model.trim());
+    } else {
+      localStorage.removeItem(GEMINI_LIVE_MODEL_STORAGE);
+    }
+  } catch {
+    // Ignore localStorage errors
+  }
+}
+
 export interface GeminiLiveCallbacks {
   onReady: () => void;
   onAudioData: (buffer: ArrayBuffer) => void;
@@ -16,6 +41,7 @@ export interface LiveConnectOptions {
   teacherGender: TeacherGender;
   gradeLevel: GradeLevel;
   voiceName?: string;
+  liveModel?: string;
   callbacks: GeminiLiveCallbacks;
 }
 
@@ -86,10 +112,13 @@ export class GeminiLiveClient {
         const selectedVoice = this.options.voiceName || defaultVoice;
         const systemPrompt = buildSystemInstruction(this.options.teacherGender, this.options.gradeLevel);
 
+        const rawModel = (this.options.liveModel?.trim() || resolveLiveModel()).trim();
+        const modelIdentifier = rawModel.startsWith('models/') ? rawModel : `models/${rawModel}`;
+
         // Send Setup Frame
         const setupMessage = {
           setup: {
-            model: 'models/gemini-2.0-flash-exp',
+            model: modelIdentifier,
             generationConfig: {
               responseModalities: ['AUDIO'],
               speechConfig: {

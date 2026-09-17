@@ -2,6 +2,30 @@ import type { ChatMessage, TeacherGender, GradeLevel } from '../types/api';
 import { buildSystemInstruction } from './instructions';
 
 export const GEMINI_API_KEY_STORAGE = 'gemini_api_key_v1';
+export const GEMINI_CHAT_MODEL_STORAGE = 'gemini_chat_model_v1';
+export const DEFAULT_CHAT_MODEL = 'gemini-3.5-flash-lite';
+
+export function resolveChatModel(): string {
+  const envModel = import.meta.env.VITE_GEMINI_CHAT_MODEL?.toString().trim();
+  if (envModel) return envModel;
+  try {
+    return localStorage.getItem(GEMINI_CHAT_MODEL_STORAGE)?.trim() || DEFAULT_CHAT_MODEL;
+  } catch {
+    return DEFAULT_CHAT_MODEL;
+  }
+}
+
+export function saveChatModel(model: string): void {
+  try {
+    if (model.trim()) {
+      localStorage.setItem(GEMINI_CHAT_MODEL_STORAGE, model.trim());
+    } else {
+      localStorage.removeItem(GEMINI_CHAT_MODEL_STORAGE);
+    }
+  } catch {
+    // Ignore localStorage errors
+  }
+}
 
 export function resolveApiKey(): string {
   const envKey = import.meta.env.VITE_GEMINI_API_KEY?.toString().trim();
@@ -43,12 +67,14 @@ export async function sendChatMessageDirect(params: {
   history: ChatMessage[];
   teacherGender: TeacherGender;
   gradeLevel: GradeLevel;
+  chatModel?: string;
 }): Promise<string> {
   const apiKey = params.apiKey.trim();
   if (!apiKey) {
     throw new Error('Gemini API key is not configured. Please add your key in Settings!');
   }
 
+  const model = (params.chatModel?.trim() || resolveChatModel()).trim();
   const systemInstructionText = buildSystemInstruction(params.teacherGender, params.gradeLevel);
 
   // Take the last 10 messages for conversation context
@@ -79,7 +105,7 @@ export async function sendChatMessageDirect(params: {
     },
   };
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   const response = await fetch(url, {
     method: 'POST',

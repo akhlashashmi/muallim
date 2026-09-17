@@ -7,6 +7,7 @@ export type StartLiveCallOptions = {
   voiceName?: string;
   teacherGender: TeacherGender;
   gradeLevel: GradeLevel;
+  liveModel?: string;
 };
 
 type AudioGraph = {
@@ -214,6 +215,7 @@ export function useLiveAudioCall() {
           teacherGender: options.teacherGender,
           gradeLevel: options.gradeLevel,
           voiceName: options.voiceName,
+          liveModel: options.liveModel,
           callbacks: {
             onReady: () => {
               setState((c) => ({ ...c, status: 'live', error: null, notice: null }));

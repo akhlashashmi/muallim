@@ -10,6 +10,8 @@ import {
   EyeOff,
   AlertCircle,
   Check,
+  Cpu,
+  Radio,
 } from 'lucide-react';
 import type { TeacherGender, GradeLevel } from '../types/api';
 import { validateApiKey } from '../lib/gemini-rest';
@@ -19,11 +21,15 @@ type SettingsPageProps = {
   gradeLevel: GradeLevel;
   voiceName: string;
   apiKey: string;
+  chatModel: string;
+  liveModel: string;
   onUpdate: (updates: {
     teacherGender?: TeacherGender;
     gradeLevel?: GradeLevel;
     voiceName?: string;
     apiKey?: string;
+    chatModel?: string;
+    liveModel?: string;
   }) => void;
 };
 
@@ -32,11 +38,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   gradeLevel,
   voiceName,
   apiKey,
+  chatModel,
+  liveModel,
   onUpdate,
 }) => {
   const [justSaved, setJustSaved] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [keyDraft, setKeyDraft] = useState(apiKey);
+  const [chatModelDraft, setChatModelDraft] = useState(chatModel);
+  const [liveModelDraft, setLiveModelDraft] = useState(liveModel);
   const [testingKey, setTestingKey] = useState(false);
   const [keyStatus, setKeyStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
 
@@ -45,6 +55,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     gradeLevel?: GradeLevel;
     voiceName?: string;
     apiKey?: string;
+    chatModel?: string;
+    liveModel?: string;
   }) => {
     onUpdate(updates);
     setJustSaved(true);
@@ -94,7 +106,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div className="settings-header-icon">⚙️</div>
           <div>
             <h2>Classroom Settings</h2>
-            <p>Personalize your teacher persona, voice, and cloud API key</p>
+            <p>Personalize your teacher persona, AI models, voice, and cloud API key</p>
           </div>
         </div>
 
@@ -184,10 +196,105 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </section>
 
-        {/* Section 2: Teacher Persona */}
+        {/* Section 2: Gemini Models (GEMINI_CHAT_MODEL & GEMINI_LIVE_MODEL) */}
         <section className="settings-section">
           <div className="section-title-row">
             <span className="section-step-num">2</span>
+            <div>
+              <h3>Gemini AI Models</h3>
+              <p>Configure model versions for text chat and real-time live voice</p>
+            </div>
+          </div>
+
+          <div className="models-config-box">
+            {/* Chat Model Field */}
+            <div className="model-field-group">
+              <label className="model-field-label">
+                <Cpu size={18} className="model-icon" />
+                <span>Text Chat Model (GEMINI_CHAT_MODEL):</span>
+              </label>
+              <div className="model-input-row">
+                <input
+                  type="text"
+                  className="model-text-input"
+                  placeholder="gemini-3.5-flash-lite"
+                  value={chatModelDraft}
+                  onChange={(e) => setChatModelDraft(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="api-key-save-btn"
+                  onClick={() => notifyChange({ chatModel: chatModelDraft })}
+                  disabled={chatModelDraft === chatModel}
+                >
+                  Save
+                </button>
+              </div>
+              <div className="model-chips-row">
+                <span className="chips-label">Presets:</span>
+                {['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`model-chip ${chatModelDraft === m ? 'model-chip--active' : ''}`}
+                    onClick={() => {
+                      setChatModelDraft(m);
+                      notifyChange({ chatModel: m });
+                    }}
+                  >
+                    {m} {m === 'gemini-3.5-flash-lite' && '⭐ (Recommended)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Live Audio Model Field */}
+            <div className="model-field-group" style={{ marginTop: 18 }}>
+              <label className="model-field-label">
+                <Radio size={18} className="model-icon" />
+                <span>Live Audio Call Model (GEMINI_LIVE_MODEL):</span>
+              </label>
+              <div className="model-input-row">
+                <input
+                  type="text"
+                  className="model-text-input"
+                  placeholder="gemini-3.8-live"
+                  value={liveModelDraft}
+                  onChange={(e) => setLiveModelDraft(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="api-key-save-btn"
+                  onClick={() => notifyChange({ liveModel: liveModelDraft })}
+                  disabled={liveModelDraft === liveModel}
+                >
+                  Save
+                </button>
+              </div>
+              <div className="model-chips-row">
+                <span className="chips-label">Presets:</span>
+                {['gemini-3.8-live', 'gemini-2.0-flash-exp'].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`model-chip ${liveModelDraft === m ? 'model-chip--active' : ''}`}
+                    onClick={() => {
+                      setLiveModelDraft(m);
+                      notifyChange({ liveModel: m });
+                    }}
+                  >
+                    {m} {m === 'gemini-3.8-live' && '⭐ (Recommended)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: Teacher Persona */}
+        <section className="settings-section">
+          <div className="section-title-row">
+            <span className="section-step-num">3</span>
             <div>
               <h3>Choose Your Teacher Persona</h3>
               <p>Select whether you want a female or male teacher persona</p>
@@ -255,10 +362,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </section>
 
-        {/* Section 3: Learning Level */}
+        {/* Section 4: Learning Level */}
         <section className="settings-section">
           <div className="section-title-row">
-            <span className="section-step-num">3</span>
+            <span className="section-step-num">4</span>
             <div>
               <h3>Select Learning Level</h3>
               <p>Tailors the explanation depth, vocabulary, and topics</p>
@@ -312,10 +419,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </section>
 
-        {/* Section 4: Audio Voice */}
+        {/* Section 5: Audio Voice */}
         <section className="settings-section">
           <div className="section-title-row">
-            <span className="section-step-num">4</span>
+            <span className="section-step-num">5</span>
             <div>
               <h3>Teacher Voice Persona</h3>
               <p>Choose the audio voice for live voice calls with your teacher</p>
