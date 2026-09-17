@@ -69,8 +69,26 @@ export class GeminiLiveClient {
   private ws: WebSocket | null = null;
   private isClosed = false;
   private isReady = false;
+  private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private options: LiveConnectOptions) {}
+
+  private startKeepalive(): void {
+    this.stopKeepalive();
+    this.keepaliveTimer = setInterval(() => {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isReady) {
+        // Ping Gemini Live with an empty media chunk to keep the WebSocket active
+        this.sendJson({ realtimeInput: { mediaChunks: [] } });
+      }
+    }, 15000);
+  }
+
+  private stopKeepalive(): void {
+    if (this.keepaliveTimer !== null) {
+      clearInterval(this.keepaliveTimer);
+      this.keepaliveTimer = null;
+    }
+  }
 
   public connect(): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -86,6 +104,7 @@ export class GeminiLiveClient {
 
       try {
         this.ws = new WebSocket(url);
+        this.ws.binaryType = 'arraybuffer';
       } catch (err) {
         reject(err instanceof Error ? err : new Error('Failed to create WebSocket.'));
         return;
@@ -96,6 +115,7 @@ export class GeminiLiveClient {
         if (!settled) {
           settled = true;
           this.isReady = true;
+          this.startKeepalive();
           resolve();
           this.options.callbacks.onReady();
         }
@@ -103,6 +123,7 @@ export class GeminiLiveClient {
       const settleReject = (err: Error) => {
         if (!settled) {
           settled = true;
+          this.stopKeepalive();
           reject(err);
         }
       };
@@ -115,7 +136,7 @@ export class GeminiLiveClient {
         const rawModel = (this.options.liveModel?.trim() || resolveLiveModel()).trim();
         const modelIdentifier = rawModel.startsWith('models/') ? rawModel : `models/${rawModel}`;
 
-        // Send Setup Frame
+        // Send Setup Frame with transcription enabled
         const setupMessage = {
           setup: {
             model: modelIdentifier,
@@ -132,19 +153,32 @@ export class GeminiLiveClient {
             systemInstruction: {
               parts: [{ text: systemPrompt }],
             },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
           },
         };
 
         this.sendJson(setupMessage);
       };
 
-      this.ws.onmessage = (event: MessageEvent) => {
-        if (typeof event.data !== 'string') {
-          return;
-        }
-
+      this.ws.onmessage = async (event: MessageEvent) => {
+        let rawText = '';
         try {
-          const msg = JSON.parse(event.data);
+          if (typeof event.data === 'string') {
+            rawText = event.data;
+          } else if (event.data instanceof ArrayBuffer) {
+            rawText = new TextDecoder('utf-8').decode(event.data);
+          } else if (typeof Blob !== 'undefined' && event.data instanceof Blob) {
+            rawText = await event.data.text();
+          } else {
+            return;
+          }
+
+          if (!rawText.trim()) {
+            return;
+          }
+
+          const msg = JSON.parse(rawText);
 
           // 1. Check for setup completion
           if (msg.setupComplete || msg.setup_complete) {
@@ -164,21 +198,28 @@ export class GeminiLiveClient {
             const modelTurn = serverContent.modelTurn || serverContent.model_turn;
             if (modelTurn?.parts) {
               for (const part of modelTurn.parts) {
-                // Text transcript from model
-                if (part.text) {
-                  this.options.callbacks.onTranscript('assistant', part.text);
-                }
-
                 // Audio PCM data
                 const inlineData = part.inlineData || part.inline_data;
                 if (inlineData?.data) {
                   const pcmBuffer = base64ToArrayBuffer(inlineData.data);
                   this.options.callbacks.onAudioData(pcmBuffer);
                 }
+
+                // Fallback text part if outputTranscription is absent
+                if (part.text && !serverContent.outputTranscription && !serverContent.output_transcription) {
+                  this.options.callbacks.onTranscript('assistant', part.text);
+                }
               }
             }
 
-            // User input transcription (if provided)
+            // Teacher speech transcription (outputTranscription)
+            const outTranscription =
+              serverContent.outputTranscription || serverContent.output_transcription;
+            if (outTranscription?.text) {
+              this.options.callbacks.onTranscript('assistant', outTranscription.text);
+            }
+
+            // Student user input transcription (inputTranscription)
             const inTranscription =
               serverContent.inputTranscription || serverContent.input_transcription;
             if (inTranscription?.text) {
@@ -195,19 +236,25 @@ export class GeminiLiveClient {
         }
       };
 
-      this.ws.onerror = () => {
+      this.ws.onerror = (evt) => {
+        console.error('Gemini Live WebSocket error event:', evt);
         const error = new Error('Gemini Live WebSocket connection failed. Verify your API key and network.');
         settleReject(error);
         this.options.callbacks.onError(error);
       };
 
       this.ws.onclose = (event: CloseEvent) => {
+        this.stopKeepalive();
         if (!settled) {
-          settleReject(
-            new Error(
-              event.reason || `Gemini Live connection closed with code ${event.code}. Please check your API key.`
-            )
-          );
+          let reasonMsg = event.reason?.trim() || '';
+          if (event.code === 1008) {
+            reasonMsg = 'API key invalid, model not accessible, or quota exceeded (Code 1008).';
+          } else if (event.code === 1006) {
+            reasonMsg = 'Connection closed abruptly (Code 1006). Please verify your network and API key.';
+          } else if (!reasonMsg) {
+            reasonMsg = `Gemini Live connection closed with code ${event.code}.`;
+          }
+          settleReject(new Error(reasonMsg));
         }
         if (!this.isClosed) {
           this.options.callbacks.onClose(event.code, event.reason);
@@ -239,9 +286,14 @@ export class GeminiLiveClient {
       return;
     }
     const textMessage = {
-      realtimeInput: {
-        mediaChunks: [],
-        parts: [{ text }],
+      clientContent: {
+        turns: [
+          {
+            role: 'user',
+            parts: [{ text }],
+          },
+        ],
+        turnComplete: true,
       },
     };
     this.sendJson(textMessage);
@@ -256,6 +308,7 @@ export class GeminiLiveClient {
   public close(): void {
     this.isClosed = true;
     this.isReady = false;
+    this.stopKeepalive();
     if (this.ws) {
       try {
         if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
