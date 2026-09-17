@@ -20,7 +20,11 @@ class PcmPlaybackProcessor extends AudioWorkletProcessor {
   }
 
   enqueue(buffer) {
-    const pcm = new Int16Array(buffer);
+    if (!buffer || buffer.byteLength < 2) {
+      return;
+    }
+    const alignedBytes = buffer.byteLength - (buffer.byteLength % 2);
+    const pcm = new Int16Array(buffer, 0, alignedBytes / 2);
     if (pcm.length === 0) {
       return;
     }

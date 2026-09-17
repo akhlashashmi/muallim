@@ -326,6 +326,16 @@ export function useLiveAudioCall() {
   const toggleMute = useCallback(() => {
     mutedRef.current = !mutedRef.current;
     setState((c) => ({ ...c, muted: mutedRef.current }));
+    if (mutedRef.current && clientRef.current) {
+      clientRef.current.sendAudioStreamEnd();
+    }
+  }, []);
+
+  const finishTurn = useCallback(() => {
+    if (clientRef.current) {
+      clientRef.current.sendAudioStreamEnd();
+      setState((c) => ({ ...c, notice: 'Turn sent to teacher' }));
+    }
   }, []);
 
   useEffect(() => {
@@ -341,5 +351,6 @@ export function useLiveAudioCall() {
     endCall,
     resetCall,
     toggleMute,
+    finishTurn,
   };
 }

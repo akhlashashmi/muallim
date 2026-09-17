@@ -2,13 +2,25 @@ import type { TeacherGender, GradeLevel } from '../types/api';
 import { buildSystemInstruction } from './instructions';
 
 export const GEMINI_LIVE_MODEL_STORAGE = 'gemini_live_model_v1';
-export const DEFAULT_LIVE_MODEL = 'gemini-3.8-live';
+export const DEFAULT_LIVE_MODEL = 'gemini-2.5-flash-native-audio-latest';
 
 export function resolveLiveModel(): string {
   const envModel = import.meta.env.VITE_GEMINI_LIVE_MODEL?.toString().trim();
-  if (envModel) return envModel;
+  if (envModel) {
+    if (envModel === 'gemini-3.8-live' || envModel === 'models/gemini-3.8-live') {
+      return DEFAULT_LIVE_MODEL;
+    }
+    return envModel;
+  }
   try {
-    return localStorage.getItem(GEMINI_LIVE_MODEL_STORAGE)?.trim() || DEFAULT_LIVE_MODEL;
+    const saved = localStorage.getItem(GEMINI_LIVE_MODEL_STORAGE)?.trim();
+    if (saved) {
+      if (saved === 'gemini-3.8-live' || saved === 'models/gemini-3.8-live') {
+        return DEFAULT_LIVE_MODEL;
+      }
+      return saved;
+    }
+    return DEFAULT_LIVE_MODEL;
   } catch {
     return DEFAULT_LIVE_MODEL;
   }
@@ -134,7 +146,11 @@ export class GeminiLiveClient {
         const systemPrompt = buildSystemInstruction(this.options.teacherGender, this.options.gradeLevel);
 
         const rawModel = (this.options.liveModel?.trim() || resolveLiveModel()).trim();
-        const modelIdentifier = rawModel.startsWith('models/') ? rawModel : `models/${rawModel}`;
+        const effectiveModel =
+          rawModel === 'gemini-3.8-live' || rawModel === 'models/gemini-3.8-live'
+            ? 'gemini-2.5-flash-native-audio-latest'
+            : rawModel;
+        const modelIdentifier = effectiveModel.startsWith('models/') ? effectiveModel : `models/${effectiveModel}`;
 
         // Send Setup Frame with transcription enabled
         const setupMessage = {
@@ -205,8 +221,13 @@ export class GeminiLiveClient {
                   this.options.callbacks.onAudioData(pcmBuffer);
                 }
 
-                // Fallback text part if outputTranscription is absent
-                if (part.text && !serverContent.outputTranscription && !serverContent.output_transcription) {
+                // Fallback text part if outputTranscription is absent (exclude internal thoughts)
+                if (
+                  part.text &&
+                  !part.thought &&
+                  !serverContent.outputTranscription &&
+                  !serverContent.output_transcription
+                ) {
                   this.options.callbacks.onTranscript('assistant', part.text);
                 }
               }
@@ -279,6 +300,13 @@ export class GeminiLiveClient {
       },
     };
     this.sendJson(audioMessage);
+  }
+
+  public sendAudioStreamEnd(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.isReady) {
+      return;
+    }
+    this.sendJson({ realtimeInput: { audioStreamEnd: true } });
   }
 
   public sendTextPrompt(text: string): void {

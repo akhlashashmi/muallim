@@ -258,7 +258,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <input
                   type="text"
                   className="model-text-input"
-                  placeholder="gemini-3.8-live"
+                  placeholder="gemini-2.5-flash-native-audio-latest"
                   value={liveModelDraft}
                   onChange={(e) => setLiveModelDraft(e.target.value)}
                 />
@@ -273,7 +273,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
               <div className="model-chips-row">
                 <span className="chips-label">Presets:</span>
-                {['gemini-3.8-live', 'gemini-2.0-flash-exp'].map((m) => (
+                {['gemini-2.5-flash-native-audio-latest', 'gemini-3.8-live'].map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -283,7 +283,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       notifyChange({ liveModel: m });
                     }}
                   >
-                    {m} {m === 'gemini-3.8-live' && '⭐ (Recommended)'}
+                    {m} {m === 'gemini-2.5-flash-native-audio-latest' && '⭐ (Native Audio - Recommended)'}
                   </button>
                 ))}
               </div>
