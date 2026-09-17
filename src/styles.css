@@ -1758,55 +1758,557 @@ body {
 }
 
 /* =========================================================================
-   RESPONSIVE DESIGN (Tablets & Mobile)
+   DESKTOP / MOBILE VISIBILITY & UTILITIES
    ========================================================================= */
-@media (max-width: 960px) {
+.mobile-bottom-nav {
+  display: none !important;
+}
+
+.mobile-only {
+  display: none !important;
+}
+
+.mobile-header-brand {
+  display: none !important;
+}
+
+.desktop-only {
+  display: inline-block;
+}
+
+.btn-call-control--finish {
+  background: #EEF2FF;
+  color: #4F46E5;
+  border-color: #C7D2FE;
+}
+
+.btn-call-control--finish:hover {
+  background: #E0E7FF;
+  color: #3730A3;
+}
+
+/* =========================================================================
+   RESPONSIVE DESIGN (Tablets: 769px - 1024px)
+   ========================================================================= */
+@media (max-width: 1024px) and (min-width: 769px) {
   .desktop-layout-root {
-    flex-direction: column;
-    padding: 10px;
-    gap: 10px;
-    height: 100vh;
+    padding: 12px 16px;
+    gap: 14px;
   }
 
   .sidebar-container {
-    width: 100%;
-    flex: 0 0 auto;
-    padding: 12px 16px;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+    width: 220px;
+    flex: 0 0 220px;
+    padding: 18px 14px;
   }
 
-  .sidebar-nav {
-    flex-direction: row;
-  }
-
-  .sidebar-helper-card,
-  .sidebar-bottom-action {
+  .sidebar-helper-card {
     display: none;
+  }
+}
+
+/* =========================================================================
+   DEDICATED MOBILE LAYOUT (<= 768px)
+   ========================================================================= */
+@media (max-width: 768px) {
+  /* Visibility Toggles */
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-only {
+    display: inline-flex !important;
+  }
+
+  .desktop-sidebar-only {
+    display: none !important;
+  }
+
+  /* Root Container */
+  .desktop-layout-root {
+    padding: 0 !important;
+    gap: 0 !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    background: var(--bg-page);
+  }
+
+  .main-workspace {
+    width: 100% !important;
+    height: 100% !important;
+    gap: 0 !important;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 12px)) !important;
+    overflow: hidden !important;
+  }
+
+  /* Compact Mobile Top App Bar */
+  .top-header {
+    height: 56px !important;
+    min-height: 56px !important;
+    padding: 0 16px !important;
+    background: rgba(251, 248, 243, 0.95) !important;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1.5px solid var(--border) !important;
+    z-index: 10;
+  }
+
+  .top-greeting-lockup {
+    display: none !important;
+  }
+
+  .mobile-header-brand {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mobile-header-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #FFF3E0, #FFE0B2);
+    border: 2px solid #FFCC80;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 3px 8px rgba(255, 152, 0, 0.2);
+    flex-shrink: 0;
+  }
+
+  .mobile-header-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mobile-header-name {
+    font-size: 1.05rem;
+    font-weight: 900;
+    color: var(--text-main);
+    line-height: 1.15;
+  }
+
+  .mobile-header-grade {
+    font-size: 0.68rem;
+    font-weight: 900;
+    color: var(--secondary-dark);
+    background: var(--secondary-soft);
+    padding: 2px 7px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    width: fit-content;
+  }
+
+  .status-badge {
+    padding: 5px 12px !important;
+    font-size: 0.78rem !important;
+  }
+
+  /* Center Stage Card on Mobile */
+  .center-stage-card {
+    border-radius: 18px 18px 0 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+    flex: 1 !important;
+    height: auto !important;
+  }
+
+  .missing-key-banner {
+    padding: 8px 14px !important;
+    font-size: 0.82rem !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    align-items: flex-start !important;
+  }
+
+  .missing-key-btn {
+    align-self: flex-end;
+  }
+
+  /* Chat Feed & Stage on Mobile */
+  .chat-feed {
+    padding: 14px 12px !important;
+    gap: 12px !important;
+  }
+
+  .chat-welcome-stage {
+    padding: 20px 12px !important;
+    gap: 12px !important;
+    max-width: 100% !important;
+  }
+
+  .welcome-mascot-pod svg {
+    width: 86px !important;
+    height: 86px !important;
+  }
+
+  .welcome-title {
+    font-size: 1.35rem !important;
+  }
+
+  .welcome-subtitle {
+    font-size: 0.92rem !important;
+  }
+
+  .welcome-sun-divider {
+    font-size: 0.95rem !important;
+    margin-top: 4px !important;
+  }
+
+  .chat-row {
+    max-width: 92% !important;
+    gap: 8px !important;
+  }
+
+  .chat-avatar {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .chat-avatar-mascot svg {
+    width: 26px !important;
+    height: 26px !important;
+  }
+
+  .chat-bubble {
+    padding: 10px 14px !important;
+    font-size: 0.96rem !important;
+    border-radius: 18px !important;
+  }
+
+  .activities-bar {
+    padding: 8px 12px !important;
+  }
+
+  .activities-scroll-row {
+    gap: 8px !important;
+    padding-bottom: 2px !important;
+  }
+
+  .activity-chip {
+    padding: 6px 12px !important;
+    font-size: 0.82rem !important;
+  }
+
+  .chat-input-wrapper {
+    padding: 8px 12px 10px !important;
+  }
+
+  .chat-input-pill {
+    padding: 4px 6px 4px 14px !important;
+    gap: 8px !important;
+  }
+
+  .chat-text-input {
+    font-size: 0.95rem !important;
+    min-height: 40px !important;
+  }
+
+  .chat-airplane-btn {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  /* Talk Card on Mobile */
+  .talk-card {
+    height: 100% !important;
+  }
+
+  .talk-card-header {
+    padding: 10px 16px !important;
+  }
+
+  .talk-card-header h3 {
+    font-size: 1.05rem !important;
+  }
+
+  .talk-card-header p {
+    font-size: 0.78rem !important;
+  }
+
+  .voice-stage {
+    padding: 16px 12px 14px !important;
+    gap: 12px !important;
+  }
+
+  .voice-orb-wrapper {
+    width: 136px !important;
+    height: 136px !important;
+  }
+
+  .voice-orb-circle {
+    width: 120px !important;
+    height: 120px !important;
+  }
+
+  .voice-orb-circle svg {
+    width: 76px !important;
+    height: 76px !important;
+  }
+
+  .status-pill-text {
+    padding: 5px 14px !important;
+    font-size: 0.85rem !important;
+  }
+
+  .transcript-panel {
+    padding: 10px 14px !important;
+  }
+
+  .transcript-panel-header {
+    margin-bottom: 6px !important;
+    font-size: 0.76rem !important;
+  }
+
+  .transcript-placeholder {
+    padding: 16px 10px !important;
+    gap: 6px !important;
+  }
+
+  .placeholder-icon {
+    font-size: 28px !important;
+  }
+
+  .transcript-placeholder p {
+    font-size: 0.88rem !important;
+  }
+
+  .transcript-speech-bubble {
+    padding: 9px 12px !important;
+    font-size: 0.92rem !important;
+    border-radius: 14px !important;
+  }
+
+  .voice-footer {
+    padding: 12px 16px !important;
+  }
+
+  .btn-call-hero {
+    min-height: 52px !important;
+    font-size: 1.1rem !important;
+  }
+
+  .live-call-controls {
+    grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .btn-call-control {
+    min-height: 48px !important;
+    font-size: 0.88rem !important;
+    padding: 8px 10px !important;
+    gap: 6px !important;
+  }
+
+  /* Settings Page on Mobile */
+  .settings-container {
+    padding-bottom: 24px !important;
+  }
+
+  .settings-header {
+    padding: 16px !important;
+  }
+
+  .settings-header-title {
+    font-size: 1.3rem !important;
+  }
+
+  .settings-header-subtitle {
+    font-size: 0.85rem !important;
+  }
+
+  .settings-content {
+    padding: 12px 14px !important;
+    gap: 16px !important;
+  }
+
+  .settings-section {
+    padding: 16px !important;
+    border-radius: 18px !important;
+  }
+
+  .section-title-row h3 {
+    font-size: 1.1rem !important;
+  }
+
+  .section-title-row p {
+    font-size: 0.82rem !important;
   }
 
   .persona-grid,
   .grade-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .persona-option-card,
+  .grade-card {
+    padding: 14px !important;
+  }
+
+  .models-config-box {
+    padding: 14px !important;
+  }
+
+  .model-chips-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .model-chip {
+    padding: 5px 11px !important;
+    font-size: 0.78rem !important;
+  }
+
+  .api-key-input-row,
+  .model-input-row {
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+
+  .api-key-input-box,
+  .model-text-input {
+    width: 100% !important;
+  }
+
+  .api-key-save-btn {
+    width: 100% !important;
+    padding: 10px !important;
+  }
+
+  /* Mobile Bottom Navigation Bar */
+  .mobile-bottom-nav {
+    display: flex !important;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: calc(62px + env(safe-area-inset-bottom, 10px));
+    padding: 4px 16px env(safe-area-inset-bottom, 10px);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1.5px solid var(--border);
+    align-items: center;
+    justify-content: space-around;
+    z-index: 1000;
+    box-shadow: 0 -4px 22px rgba(35, 24, 18, 0.08);
+  }
+
+  .mobile-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    padding: 4px 14px;
+    border-radius: 12px;
+    cursor: pointer;
+    color: var(--text-muted);
+    font-family: inherit;
+    gap: 3px;
+    transition: all 0.18s ease;
+  }
+
+  .mobile-nav-icon-wrap {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    color: inherit;
+    transition: all 0.18s ease;
+  }
+
+  .mobile-nav-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: inherit;
+    line-height: 1;
+  }
+
+  .mobile-nav-btn--active {
+    color: var(--primary);
+  }
+
+  .mobile-nav-btn--active .mobile-nav-icon-wrap {
+    background: var(--primary-soft);
+    color: var(--primary);
+    transform: scale(1.08);
+  }
+
+  .mobile-nav-btn--active .mobile-nav-label {
+    font-weight: 900;
+    color: var(--primary-dark);
+  }
+
+  /* Center Elevated Call Button */
+  .mobile-nav-call-hero {
+    position: relative;
+    top: -14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .mobile-call-icon-pod {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #FF7E47, #FF5722);
+    color: white;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 6px 20px rgba(255, 107, 53, 0.45);
+    border: 3.5px solid #FFFFFF;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    position: relative;
+  }
+
+  .mobile-nav-call-hero:active .mobile-call-icon-pod {
+    transform: scale(0.92);
+  }
+
+  .mobile-nav-call-hero--live .mobile-call-icon-pod {
+    background: linear-gradient(135deg, #EF4444, #DC2626);
+    box-shadow: 0 6px 24px rgba(239, 68, 68, 0.55);
+  }
+
+  .mobile-nav-call-hero--active:not(.mobile-nav-call-hero--live) .mobile-call-icon-pod {
+    box-shadow: 0 0 0 4px rgba(255, 107, 53, 0.25), 0 6px 20px rgba(255, 107, 53, 0.45);
+  }
+
+  .mobile-call-pulse-ring {
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(239, 68, 68, 0.6);
+    animation: call-pulse-ring 1.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  }
+
+  @keyframes call-pulse-ring {
+    0% { transform: scale(0.95); opacity: 0.8; }
+    50% { transform: scale(1.22); opacity: 0.2; }
+    100% { transform: scale(1.35); opacity: 0; }
+  }
+
+  .mobile-nav-call-label {
+    font-size: 0.72rem;
+    font-weight: 900;
+    color: var(--primary-dark);
+    margin-top: 3px;
+    line-height: 1;
   }
 }
 
-@media (max-width: 600px) {
-  .sidebar-brand-info,
-  .top-greeting-subtitle {
-    display: none;
-  }
-
-  .chat-feed {
-    padding: 16px;
-  }
-
-  .chat-input-wrapper {
-    padding: 10px 14px 14px;
-  }
-
-  .settings-content {
-    padding: 16px;
-  }
-}

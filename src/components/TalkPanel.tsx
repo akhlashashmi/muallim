@@ -17,6 +17,7 @@ type TalkPanelProps = {
   onEnd: () => Promise<void>;
   onReset?: () => Promise<void> | void;
   onMute: () => void;
+  onFinishTurn?: () => void;
   teacherName: string;
   teacherGender: TeacherGender;
 };
@@ -34,6 +35,7 @@ export const TalkPanel: React.FC<TalkPanelProps> = ({
   onEnd,
   onReset,
   onMute,
+  onFinishTurn,
   teacherName,
   teacherGender,
 }) => {
@@ -223,6 +225,17 @@ export const TalkPanel: React.FC<TalkPanelProps> = ({
               {muted ? <MicOff size={22} /> : <Mic size={22} />}
               <span>{muted ? "I'm back! 🔊" : 'Shhh 🤫'}</span>
             </button>
+
+            {onFinishTurn && (
+              <button
+                type="button"
+                className="btn-call-control btn-call-control--finish"
+                onClick={onFinishTurn}
+                title="Send turn to teacher"
+              >
+                <span>Done Talking ➡️</span>
+              </button>
+            )}
 
             <button
               type="button"

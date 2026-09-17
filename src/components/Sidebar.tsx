@@ -21,7 +21,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   teacherGender,
 }) => {
   return (
-    <aside className="sidebar-container" aria-label="Sidebar Navigation">
+    <aside className="sidebar-container desktop-sidebar-only" aria-label="Sidebar Navigation">
       {/* Brand Header */}
       <div className="sidebar-brand">
         <div className="sidebar-brand-avatar">

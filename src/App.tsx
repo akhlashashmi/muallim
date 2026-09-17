@@ -15,6 +15,7 @@ import { Header } from './components/Header';
 import { ChatPanel } from './components/ChatPanel';
 import { TalkPanel } from './components/TalkPanel';
 import { SettingsPage } from './components/SettingsPage';
+import { MobileBottomNav } from './components/MobileBottomNav';
 
 const LOCAL_STORAGE_SETTINGS = 'teacher_assistant_settings_v2';
 
@@ -65,7 +66,7 @@ export default function App() {
 
   const teacherName = settings.teacherGender === 'male' ? 'Mr. Oliver' : 'Miss Sparkle';
 
-  const { state: callState, startCall, endCall, resetCall, toggleMute } = useLiveAudioCall();
+  const { state: callState, startCall, endCall, resetCall, toggleMute, finishTurn } = useLiveAudioCall();
 
   const handleUpdateSettings = (updates: {
     teacherGender?: TeacherGender;
@@ -224,6 +225,7 @@ export default function App() {
           health={virtualHealth}
           teacherName={teacherName}
           teacherGender={settings.teacherGender}
+          gradeLevel={settings.gradeLevel}
           isCallActive={isCallActive}
         />
 
@@ -269,6 +271,7 @@ export default function App() {
               onEnd={endCall}
               onReset={resetCall}
               onMute={toggleMute}
+              onFinishTurn={finishTurn}
               teacherName={teacherName}
               teacherGender={settings.teacherGender}
             />
@@ -287,6 +290,15 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar (Visible only on mobile/tablets) */}
+      <MobileBottomNav
+        activeView={activeView}
+        onViewChange={setActiveView}
+        onQuickCall={handleStartCall}
+        isCallActive={isCallActive}
+        teacherName={teacherName}
+      />
     </div>
   );
 }
