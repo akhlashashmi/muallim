@@ -77,7 +77,12 @@ class PcmPlaybackProcessor extends AudioWorkletProcessor {
     if (this.levelTick >= 38) {
       this.levelTick = 0;
       const rms = Math.sqrt(sum / firstChannel.length);
-      this.port.postMessage({ type: 'playbackLevel', level: Math.min(1, rms * 8) });
+      const isPlaying = rms > 0.005 || this.queue.length > 0;
+      this.port.postMessage({
+        type: 'playbackLevel',
+        level: Math.min(1, rms * 8),
+        isPlaying,
+      });
     }
 
     return true;

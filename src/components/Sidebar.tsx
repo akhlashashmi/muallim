@@ -1,182 +1,303 @@
-import React from 'react';
-import { MessageSquare, PhoneCall, Settings } from 'lucide-react';
-import type { ActiveView, CallStatus, TeacherGender } from '../types/api';
-import { TeacherMascot } from './TeacherMascot';
-import { cx } from '../lib/format';
+import React, { useState } from 'react';
+import {
+  MessageSquare,
+  Plus,
+  Settings,
+  Sparkles,
+  ChevronDown,
+  MessageCircle,
+  Trash2,
+  ArrowLeft,
+  User,
+  Sliders,
+  Database,
+  ShieldCheck,
+} from 'lucide-react';
+import type { HistorySession, SettingsSection } from '../types/api';
+import {
+  getChatPath,
+  getSettingsPath,
+  getNewChatPath,
+  handleLinkClick,
+} from '../lib/router';
 
 type SidebarProps = {
-  activeView: ActiveView;
-  onViewChange: (view: ActiveView) => void;
-  onQuickCall: () => void;
-  isCallActive: boolean;
-  teacherName: string;
-  teacherGender: TeacherGender;
-  callStatus: CallStatus;
-  muted: boolean;
-  activeSpeaker: 'user' | 'assistant' | 'idle';
-  level: number;
-  assistantLevel: number;
-  studentId?: string | null;
-  onOpenStudentModal?: () => void;
+  activeView: 'chat' | 'settings';
+  onViewChange: (view: 'chat' | 'settings') => void;
+  onNewChat: () => void;
+  sessions: HistorySession[];
+  activeMode?: 'learning' | 'assessment';
+  activeSessionId?: string | null;
+  onSelectSession: (session: HistorySession) => void;
+  onDeleteSession?: (sessionId: string) => void;
+  settingsSection?: SettingsSection;
+  onSelectSettingsSection?: (section: SettingsSection) => void;
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeView,
   onViewChange,
-  onQuickCall,
-  isCallActive,
-  teacherName,
-  teacherGender,
-  callStatus,
-  muted,
-  activeSpeaker,
-  level,
-  assistantLevel,
-  studentId,
-  onOpenStudentModal,
+  onNewChat,
+  sessions,
+  activeMode = 'learning',
+  activeSessionId,
+  onSelectSession,
+  onDeleteSession,
+  settingsSection = 'profile',
+  onSelectSettingsSection,
 }) => {
-  const isLive = callStatus === 'live';
-  const isConnecting = callStatus === 'connecting' || callStatus === 'permission';
-  const effectiveLevel = activeSpeaker === 'assistant' ? assistantLevel : level;
-  const pulseScale = 1 + Math.min(0.25, effectiveLevel * 0.35);
+  const [displayLimit, setDisplayLimit] = useState(8);
 
-  const mascotMood =
-    activeSpeaker === 'assistant'
-      ? 'talking'
-      : activeSpeaker === 'user'
-      ? 'listening'
-      : 'happy';
+  // Filter history strictly by current active mode
+  const filteredSessions = sessions.filter(
+    (s) => (s.mode || 'learning') === activeMode
+  );
+
+  const displayedSessions = filteredSessions.slice(0, displayLimit);
+  const hasMore = filteredSessions.length > displayLimit;
+
+  const currentChatPath = getChatPath(activeMode, activeSessionId);
+  const newChatPath = getNewChatPath();
 
   return (
-    <aside className="sidebar-container desktop-sidebar-only" aria-label="Sidebar Navigation">
-      {/* Brand Header */}
-      <div className="sidebar-brand">
-        <div className="sidebar-brand-avatar">
-          <TeacherMascot size={42} mood="happy" />
-        </div>
-        <div className="sidebar-brand-info">
-          <h1 className="sidebar-brand-title">Kindergarten</h1>
-          <span className="sidebar-brand-subtitle">AI Teacher</span>
-        </div>
-      </div>
-
-      {/* Nav Menu */}
-      <nav className="sidebar-nav">
-        <button
-          type="button"
-          className={`sidebar-nav-item ${activeView === 'chat' ? 'sidebar-nav-item--active' : ''}`}
-          onClick={() => onViewChange('chat')}
+    <aside className="sidebar-container desktop-sidebar-only" aria-label="Navigation">
+      {/* ── Top: Brand & (Conditional) New Chat ── */}
+      <div className="sidebar-top-group">
+        <a
+          href={currentChatPath}
+          className="sidebar-brand"
+          onClick={(e) => {
+            handleLinkClick(e, currentChatPath, () => onViewChange('chat'));
+          }}
+          title="Speak & Learn"
         >
-          <div className="nav-item-icon-wrap">
-            <MessageSquare size={20} />
+          <div className="sidebar-brand-avatar">
+            <MessageSquare size={18} className="brand-chat-icon" />
+            <Sparkles size={9} className="brand-chat-sparkle" />
           </div>
-          <span className="nav-item-label">Chat</span>
-        </button>
-
-        <button
-          type="button"
-          className={`sidebar-nav-item ${activeView === 'call' ? 'sidebar-nav-item--active' : ''}`}
-          onClick={() => onViewChange('call')}
-        >
-          <div className="nav-item-icon-wrap">
-            <PhoneCall size={20} />
+          <div className="sidebar-brand-info">
+            <h1 className="sidebar-brand-title">Speak &amp; Learn</h1>
+            <span className="sidebar-brand-subtitle">AI Pragmatics Tutor</span>
           </div>
-          <span className="nav-item-label">Audio Call</span>
-          {isCallActive && <span className="nav-live-dot" title="Call in progress" />}
-        </button>
+        </a>
 
-        <button
-          type="button"
-          className={`sidebar-nav-item ${activeView === 'settings' ? 'sidebar-nav-item--active' : ''}`}
-          onClick={() => onViewChange('settings')}
-        >
-          <div className="nav-item-icon-wrap">
-            <Settings size={20} />
-          </div>
-          <span className="nav-item-label">Settings</span>
-        </button>
-      </nav>
-
-      {/* Student Identification Card */}
-      <div className="sidebar-student-card">
-        <div className="sidebar-student-info">
-          <span className="sidebar-student-avatar">🎒</span>
-          <div className="sidebar-student-meta">
-            <span className="sidebar-student-label">Student ID</span>
-            <span className="sidebar-student-code">
-              {studentId ? `#${studentId}` : 'Not Set'}
-            </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="sidebar-student-switch-btn"
-          onClick={onOpenStudentModal}
-          title={studentId ? 'Switch Student Code' : 'Enter Student Code'}
-        >
-          {studentId ? 'Switch' : 'Enter'}
-        </button>
-      </div>
-
-      {/* Voice Orb Cartoon */}
-      <div className="sidebar-voice-stage">
-        <div className="sidebar-voice-orb-wrapper">
-          {isLive && (
-            <div
-              className={cx(
-                'voice-ripple',
-                activeSpeaker === 'assistant' && 'voice-ripple--assistant',
-                activeSpeaker === 'user' && 'voice-ripple--user',
-              )}
-              style={{
-                transform: `scale(${1 + Math.min(0.45, effectiveLevel * 0.6)})`,
-                opacity: effectiveLevel > 0.05 ? 0.7 : 0.2,
-              }}
-            />
-          )}
-          <div
-            className={cx(
-              'voice-orb-circle',
-              isLive && 'voice-orb-circle--live',
-              isLive && activeSpeaker === 'assistant' && 'voice-orb-circle--assistant',
-              isLive && activeSpeaker === 'user' && 'voice-orb-circle--user',
-              isLive && muted && 'voice-orb-circle--muted',
-              isConnecting && 'voice-orb-circle--connecting',
-            )}
-            style={{ transform: `scale(${pulseScale})` }}
+        {/* New Chat button is rendered ONLY in chat mode, completely hidden in settings */}
+        {activeView === 'chat' && (
+          <a
+            href={newChatPath}
+            className="sidebar-new-chat-btn"
+            onClick={(e) => {
+              handleLinkClick(e, newChatPath, () => {
+                onNewChat();
+                onViewChange('chat');
+              });
+            }}
+            title="Start a new conversation"
           >
-            <div className="voice-orb-inner">
-              <TeacherMascot size={56} mood={mascotMood} className="voice-mascot-element" />
-            </div>
-          </div>
-        </div>
-        <div className="sidebar-voice-status">
-          {isLive ? (
-            <span className="sidebar-voice-status-text sidebar-voice-status-text--live">
-              🎵 Listening!
-            </span>
-          ) : isConnecting ? (
-            <span className="sidebar-voice-status-text sidebar-voice-status-text--connecting">
-              ✨ Ringing...
-            </span>
-          ) : (
-            <span className="sidebar-voice-status-text">
-              🎤 Ready to talk!
-            </span>
-          )}
-        </div>
+            <Plus size={16} />
+            <span>New Chat</span>
+          </a>
+        )}
       </div>
 
-      {/* Bottom Action Button: Call Your Teacher */}
-      <div className="sidebar-bottom-action">
-        <button
-          type="button"
-          className={`sidebar-call-btn ${isCallActive ? 'sidebar-call-btn--active' : ''}`}
-          onClick={onQuickCall}
-        >
-          <PhoneCall size={20} className={isCallActive ? 'phone-pulse' : ''} />
-          <span>{isCallActive ? 'In Call...' : 'Call Your Teacher'}</span>
-        </button>
+      {/* ── Dynamic Middle: Settings Navigation OR Chat History ── */}
+      {activeView === 'settings' ? (
+        <div className="sidebar-settings-nav-section">
+          <div className="sidebar-chats-header">
+            <span className="sidebar-chats-title">Settings Sections</span>
+          </div>
+
+          <div className="sidebar-settings-menu">
+            <a
+              href={getSettingsPath('profile')}
+              className={`sidebar-settings-item ${
+                settingsSection === 'profile' ? 'sidebar-settings-item--active' : ''
+              }`}
+              onClick={(e) => {
+                handleLinkClick(e, getSettingsPath('profile'), () =>
+                  onSelectSettingsSection?.('profile')
+                );
+              }}
+            >
+              <User size={15} />
+              <div className="sidebar-nav-text">
+                <span className="nav-main-title">Student Profile</span>
+                <span className="nav-sub-desc">Identity &amp; adaptive tier</span>
+              </div>
+            </a>
+
+            <a
+              href={getSettingsPath('ai')}
+              className={`sidebar-settings-item ${
+                settingsSection === 'ai' ? 'sidebar-settings-item--active' : ''
+              }`}
+              onClick={(e) => {
+                handleLinkClick(e, getSettingsPath('ai'), () =>
+                  onSelectSettingsSection?.('ai')
+                );
+              }}
+            >
+              <Sparkles size={15} />
+              <div className="sidebar-nav-text">
+                <span className="nav-main-title">AI Pragmatics Engine</span>
+                <span className="nav-sub-desc">API key &amp; eval models</span>
+              </div>
+            </a>
+
+            <a
+              href={getSettingsPath('preferences')}
+              className={`sidebar-settings-item ${
+                settingsSection === 'preferences' ? 'sidebar-settings-item--active' : ''
+              }`}
+              onClick={(e) => {
+                handleLinkClick(e, getSettingsPath('preferences'), () =>
+                  onSelectSettingsSection?.('preferences')
+                );
+              }}
+            >
+              <Sliders size={15} />
+              <div className="sidebar-nav-text">
+                <span className="nav-main-title">Preferences &amp; Audio</span>
+                <span className="nav-sub-desc">Voice calling &amp; chimes</span>
+              </div>
+            </a>
+
+            <a
+              href={getSettingsPath('research')}
+              className={`sidebar-settings-item ${
+                settingsSection === 'research' ? 'sidebar-settings-item--active' : ''
+              }`}
+              onClick={(e) => {
+                handleLinkClick(e, getSettingsPath('research'), () =>
+                  onSelectSettingsSection?.('research')
+                );
+              }}
+            >
+              <Database size={15} />
+              <div className="sidebar-nav-text">
+                <span className="nav-main-title">Research Datasets</span>
+                <span className="nav-sub-desc">SPSS CSV &amp; JSON exports</span>
+              </div>
+            </a>
+
+            <a
+              href={getSettingsPath('system')}
+              className={`sidebar-settings-item ${
+                settingsSection === 'system' ? 'sidebar-settings-item--active' : ''
+              }`}
+              onClick={(e) => {
+                handleLinkClick(e, getSettingsPath('system'), () =>
+                  onSelectSettingsSection?.('system')
+                );
+              }}
+            >
+              <ShieldCheck size={15} />
+              <div className="sidebar-nav-text">
+                <span className="nav-main-title">System Diagnostics</span>
+                <span className="nav-sub-desc">Build specs &amp; platform</span>
+              </div>
+            </a>
+          </div>
+        </div>
+      ) : (
+        <div className="sidebar-chats-section">
+          <div className="sidebar-chats-header">
+            {/* Title is strictly 'Chats' per user requirement */}
+            <span className="sidebar-chats-title">Chats</span>
+          </div>
+
+          <div className="sidebar-chats-list">
+            {filteredSessions.length === 0 ? (
+              <div className="sidebar-chats-empty">
+                <span>No {activeMode} chats yet</span>
+              </div>
+            ) : (
+              displayedSessions.map((session) => {
+                const isActive = activeSessionId === session.id;
+                const sessionPath = getChatPath(session.mode || activeMode, session.id);
+                return (
+                  <a
+                    key={session.id}
+                    href={sessionPath}
+                    className={`sidebar-chat-item ${isActive ? 'sidebar-chat-item--active' : ''}`}
+                    onClick={(e) => {
+                      handleLinkClick(e, sessionPath, () => {
+                        onSelectSession(session);
+                        onViewChange('chat');
+                      });
+                    }}
+                    title={session.scenarioTitle}
+                  >
+                    <MessageCircle size={14} className="sidebar-chat-item-icon" />
+                    <span className="sidebar-chat-item-title">
+                      {session.scenarioTitle || 'Conversation'}
+                    </span>
+                    {session.score !== undefined && activeMode === 'assessment' && (
+                      <span className="sidebar-chat-item-score">
+                        {session.score}/10
+                      </span>
+                    )}
+                    {onDeleteSession && (
+                      <button
+                        type="button"
+                        className="sidebar-chat-delete-btn"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onDeleteSession(session.id);
+                        }}
+                        title="Delete conversation"
+                        aria-label="Delete conversation"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </a>
+                );
+              })
+            )}
+
+            {hasMore && (
+              <button
+                type="button"
+                className="sidebar-load-more-btn"
+                onClick={() => setDisplayLimit((prev) => prev + 8)}
+              >
+                <span>Show more</span>
+                <ChevronDown size={13} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Bottom Dock (Persistent, tile removed) ── */}
+      <div className="sidebar-bottom-dock">
+        {activeView === 'settings' ? (
+          <a
+            href={currentChatPath}
+            className="sidebar-settings-link-btn sidebar-return-chat-btn"
+            onClick={(e) => {
+              handleLinkClick(e, currentChatPath, () => onViewChange('chat'));
+            }}
+            title="Return to conversation"
+          >
+            <ArrowLeft size={16} />
+            <span>Return to Chat</span>
+          </a>
+        ) : (
+          <a
+            href={getSettingsPath(settingsSection)}
+            className="sidebar-settings-link-btn"
+            onClick={(e) => {
+              handleLinkClick(e, getSettingsPath(settingsSection), () => onViewChange('settings'));
+            }}
+            title="Settings"
+          >
+            <Settings size={17} />
+            <span>Settings</span>
+          </a>
+        )}
       </div>
     </aside>
   );

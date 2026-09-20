@@ -7,10 +7,79 @@ export type HealthResponse = {
 };
 
 export type TeacherGender = 'female' | 'male';
-export type GradeLevel = 'kindergarten' | 'primary';
-export type ActiveView = 'chat' | 'call' | 'settings';
+export type GradeLevel = 'college' | 'primary' | 'kindergarten';
+export type TeachingLanguage = 'english' | 'urdu';
+export type ActiveView = 'chat' | 'home' | 'learning' | 'assessment' | 'history' | 'settings';
+export type SettingsSection = 'profile' | 'ai' | 'preferences' | 'research' | 'system';
+
+export type SpeechAct = 'request' | 'refusal' | 'apology';
+export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
+export type Rating = 'Excellent' | 'Good' | 'Fair' | 'Developing';
 
 export type ChatRole = 'user' | 'assistant' | 'system';
+
+export type InteractionEvaluationResult = {
+  isSpeechActAttempt: boolean;
+  tutorReply: string;
+  evaluation?: EvaluationPayload;
+};
+
+/* ── Structured AI Output ── */
+
+export type PowerDistance = 'low' | 'medium' | 'high';
+export type Imposition = 'low' | 'medium' | 'high';
+
+export type ScenarioStructured = {
+  title: string;
+  context: string;
+  relationship: string;
+  powerDistance: PowerDistance;
+  imposition: Imposition;
+  description: string;
+  promptQuestion: string;
+};
+
+export type ScenarioInfo = {
+  id: string;
+  title: string;
+  speechAct: SpeechAct;
+  difficulty: DifficultyLevel;
+  context: string;
+  description: string;
+  promptQuestion: string;
+};
+
+export type ScenarioPayload = {
+  speechAct: SpeechAct;
+  scenario: ScenarioStructured;
+  teachingIntro?: string;
+  keyConsiderations?: string[];
+  usefulPhrases?: string[];
+};
+
+export type PragmaticDimension = {
+  name: string;
+  score: number;
+  maxScore: number;
+  comment: string;
+};
+
+export type EvaluationPayload = {
+  speechAct: SpeechAct;
+  overallScore: number;
+  rating: Rating;
+  summary: string;
+  dimensions: PragmaticDimension[];
+  strengths: string[];
+  improvements: string[];
+  missingElements: string[];
+  detectedFeatures: string[];
+  modelResponse: string;
+  rationale: string;
+  nextDifficulty: DifficultyLevel;
+};
+
+/* ── Chat Message ── */
 
 export type ChatMessage = {
   id: string;
@@ -18,6 +87,60 @@ export type ChatMessage = {
   text: string;
   pending?: boolean;
   failed?: boolean;
+  timestamp?: string;
+  /** Structured scenario + teaching content from AI */
+  scenario?: ScenarioPayload;
+  /** Structured evaluation feedback from AI */
+  evaluation?: EvaluationPayload;
+  /** The student's original response this evaluation refers to */
+  evaluatedResponse?: string;
+};
+
+/* ── Research Data ── */
+
+export type ResearchLogEntry = {
+  id: string;
+  studentId: string;
+  sessionId: string;
+  attemptNumber: number;
+  speechAct: SpeechAct;
+  mode: 'learning' | 'assessment';
+  difficultyLevel: DifficultyLevel;
+  scenarioTitle: string;
+  scenarioDescription: string;
+  studentResponse: string;
+  aiFeedback: string;
+  score?: number;
+  maxScore?: number;
+  rating?: string;
+  keyPoints?: string[];
+  modelExample?: string;
+  evaluationRaw?: string;
+  date: string;
+  timestamp: string;
+  promptVersion: string;
+  evaluationModel: string;
+};
+
+export type HistorySession = {
+  id: string;
+  speechAct: SpeechAct;
+  mode: 'learning' | 'assessment';
+  scenarioTitle: string;
+  date: string;
+  timestamp: string;
+  score?: number;
+  maxScore?: number;
+  difficultyLevel?: DifficultyLevel;
+  messages: ChatMessage[];
+};
+
+export type StudentProfile = {
+  studentId: string;
+  name: string;
+  email: string;
+  difficultyLevel: DifficultyLevel;
+  isAuthenticated: boolean;
 };
 
 export type TranscriptEntry = {
@@ -41,5 +164,11 @@ export type LiveStartOptions = {
   apiKey: string;
   voiceName?: string;
   teacherGender: TeacherGender;
-  gradeLevel: GradeLevel;
+  gradeLevel?: GradeLevel;
+  liveModel?: string;
+  speechAct?: SpeechAct;
+  mode?: 'learning' | 'assessment';
+  difficulty?: DifficultyLevel;
+  teachingLanguage?: TeachingLanguage;
+  history?: ChatMessage[];
 };

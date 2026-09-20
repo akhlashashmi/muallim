@@ -1,9 +1,23 @@
-import type { ChatMessage, TeacherGender, GradeLevel } from '../types/api';
-import { buildSystemInstruction } from './instructions';
+import type {
+  ChatMessage,
+  TeacherGender,
+  GradeLevel,
+  SpeechAct,
+  DifficultyLevel,
+} from '../types/api';
+import {
+  buildEvaluationSystemInstruction,
+  buildInteractionSystemInstruction,
+  buildScenarioPrompt,
+  EVALUATION_RESPONSE_SCHEMA,
+  INTERACTION_RESPONSE_SCHEMA,
+  SCENARIO_RESPONSE_SCHEMA,
+  PROMPT_VERSION,
+} from './instructions';
 
 export const GEMINI_API_KEY_STORAGE = 'gemini_api_key_v1';
 export const GEMINI_CHAT_MODEL_STORAGE = 'gemini_chat_model_v1';
-export const DEFAULT_CHAT_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_CHAT_MODEL = 'gemini-2.5-flash';
 
 export function resolveChatModel(): string {
   const envModel = import.meta.env.VITE_GEMINI_CHAT_MODEL?.toString().trim();
@@ -17,13 +31,10 @@ export function resolveChatModel(): string {
 
 export function saveChatModel(model: string): void {
   try {
-    if (model.trim()) {
-      localStorage.setItem(GEMINI_CHAT_MODEL_STORAGE, model.trim());
-    } else {
-      localStorage.removeItem(GEMINI_CHAT_MODEL_STORAGE);
-    }
+    if (model.trim()) localStorage.setItem(GEMINI_CHAT_MODEL_STORAGE, model.trim());
+    else localStorage.removeItem(GEMINI_CHAT_MODEL_STORAGE);
   } catch {
-    // Ignore localStorage errors
+    /* ignore */
   }
 }
 
@@ -39,13 +50,10 @@ export function resolveApiKey(): string {
 
 export function saveApiKey(key: string): void {
   try {
-    if (key.trim()) {
-      localStorage.setItem(GEMINI_API_KEY_STORAGE, key.trim());
-    } else {
-      localStorage.removeItem(GEMINI_API_KEY_STORAGE);
-    }
+    if (key.trim()) localStorage.setItem(GEMINI_API_KEY_STORAGE, key.trim());
+    else localStorage.removeItem(GEMINI_API_KEY_STORAGE);
   } catch {
-    // Ignore localStorage errors
+    /* ignore */
   }
 }
 
@@ -53,86 +61,267 @@ export async function validateApiKey(key: string): Promise<boolean> {
   const trimmed = key.trim();
   if (!trimmed) return false;
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${trimmed}`;
-    const res = await fetch(url);
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${trimmed}`
+    );
     return res.ok;
   } catch {
     return false;
   }
 }
 
+/* ── Retry helper with exponential backoff ── */
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  maxAttempts = 3
+): Promise<Response> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      // Retry only on transient 5xx / 429
+      if (res.status >= 500 || res.status === 429) {
+        if (attempt < maxAttempts - 1) {
+          await new Promise((r) => setTimeout(r, 500 * Math.pow(2, attempt)));
+          continue;
+        }
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, 500 * Math.pow(2, attempt)));
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Network error');
+}
+
+/* ── Structured generation calls ── */
+
+type GenerateStructuredParams = {
+  apiKey: string;
+  model: string;
+  systemInstruction: string;
+  userPrompt: string;
+  responseSchema: unknown;
+  temperature?: number;
+};
+
+async function generateStructured({
+  apiKey,
+  model,
+  systemInstruction,
+  userPrompt,
+  responseSchema,
+  temperature = 0.7,
+}: GenerateStructuredParams): Promise<string> {
+  const payload = {
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+    generationConfig: {
+      temperature,
+      responseMimeType: 'application/json',
+      responseSchema,
+      maxOutputTokens: 1400,
+    },
+  };
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const res = await fetchWithRetry(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.error?.message) detail = errJson.error.message;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(`Gemini API error: ${detail}`);
+  }
+
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error('The AI returned an empty response. Please try again.');
+  return text;
+}
+
+/* ── Public API ── */
+
+export async function generateScenario(params: {
+  apiKey: string;
+  teacherGender: TeacherGender;
+  gradeLevel?: GradeLevel;
+  chatModel?: string;
+  speechAct: SpeechAct;
+  mode: 'learning' | 'assessment';
+  difficulty?: DifficultyLevel;
+  teachingLanguage?: 'english' | 'urdu';
+  studentName?: string;
+}): Promise<string> {
+  const apiKey = params.apiKey.trim();
+  if (!apiKey) throw new Error('API key not configured.');
+
+  const model = (params.chatModel?.trim() || resolveChatModel()).trim();
+  const difficulty = params.difficulty || 'intermediate';
+
+  const systemInstruction =
+    'You are a precise JSON generator. Return only valid JSON matching the schema.';
+
+  const userPrompt = buildScenarioPrompt(
+    params.speechAct,
+    params.mode,
+    difficulty,
+    params.teacherGender,
+    params.teachingLanguage || 'english',
+    params.studentName || 'Student'
+  );
+
+  return generateStructured({
+    apiKey,
+    model,
+    systemInstruction,
+    userPrompt,
+    responseSchema: SCENARIO_RESPONSE_SCHEMA,
+    temperature: 0.9,
+  });
+}
+
+export async function evaluateResponse(params: {
+  apiKey: string;
+  teacherGender: TeacherGender;
+  chatModel?: string;
+  speechAct: SpeechAct;
+  difficulty?: DifficultyLevel;
+  scenarioDescription: string;
+  studentResponse: string;
+  studentName?: string;
+}): Promise<string> {
+  const apiKey = params.apiKey.trim();
+  if (!apiKey) throw new Error('API key not configured.');
+
+  const model = (params.chatModel?.trim() || resolveChatModel()).trim();
+  const difficulty = params.difficulty || 'intermediate';
+
+  const systemInstruction = buildEvaluationSystemInstruction(params.speechAct, difficulty);
+
+  const userPrompt = `SCENARIO GIVEN TO STUDENT:
+"${params.scenarioDescription}"
+
+STUDENT'S RESPONSE:
+"${params.studentResponse}"
+
+Evaluate this response as structured JSON.`;
+
+  return generateStructured({
+    apiKey,
+    model,
+    systemInstruction,
+    userPrompt,
+    responseSchema: EVALUATION_RESPONSE_SCHEMA,
+    temperature: 0.2,
+  });
+}
+
+export async function evaluateOrCoachResponse(params: {
+  apiKey: string;
+  teacherGender: TeacherGender;
+  chatModel?: string;
+  speechAct: SpeechAct;
+  difficulty?: DifficultyLevel;
+  scenarioDescription: string;
+  studentResponse: string;
+  teachingLanguage?: 'english' | 'urdu';
+  studentName?: string;
+}): Promise<string> {
+  const apiKey = params.apiKey.trim();
+  if (!apiKey) throw new Error('API key not configured.');
+
+  const model = (params.chatModel?.trim() || resolveChatModel()).trim();
+  const difficulty = params.difficulty || 'intermediate';
+
+  const systemInstruction = buildInteractionSystemInstruction(
+    params.teacherGender,
+    params.speechAct,
+    difficulty,
+    params.teachingLanguage || 'english',
+    params.studentName || 'Student'
+  );
+
+  const userPrompt = `SCENARIO CONTEXT:
+"${params.scenarioDescription}"
+
+STUDENT'S MESSAGE:
+"${params.studentResponse}"
+
+TASK:
+Determine if "${params.studentResponse}" is asking a question / asking what to do / seeking guidance (isSpeechActAttempt: false) or an actual attempt to perform the ${params.speechAct} speech act (isSpeechActAttempt: true).
+Provide JSON matching the schema.`;
+
+  return generateStructured({
+    apiKey,
+    model,
+    systemInstruction,
+    userPrompt,
+    responseSchema: INTERACTION_RESPONSE_SCHEMA,
+    temperature: 0.3,
+  });
+}
+
+export function getPromptVersion(): string {
+  return PROMPT_VERSION;
+}
+
+/* ── Legacy compat for other modules ── */
+
 export async function sendChatMessageDirect(params: {
   apiKey: string;
   message: string;
   history: ChatMessage[];
   teacherGender: TeacherGender;
-  gradeLevel: GradeLevel;
   chatModel?: string;
 }): Promise<string> {
-  const apiKey = params.apiKey.trim();
-  if (!apiKey) {
-    throw new Error('Gemini API key is not configured. Please add your key in Settings!');
-  }
-
+  // Minimal fallback kept for any old call sites.
   const model = (params.chatModel?.trim() || resolveChatModel()).trim();
-  const systemInstructionText = buildSystemInstruction(params.teacherGender, params.gradeLevel);
-
-  // Take the last 10 messages for conversation context
-  const validHistory = params.history
-    .filter((m) => !m.pending && !m.failed && (m.role === 'user' || m.role === 'assistant'))
-    .slice(-10)
+  const contents = params.history
+    .filter((m) => !m.pending && !m.failed)
+    .slice(-8)
     .map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: m.text }],
     }));
+  contents.push({ role: 'user', parts: [{ text: params.message }] });
 
-  const contents = [
-    ...validHistory,
+  const res = await fetchWithRetry(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${params.apiKey}`,
     {
-      role: 'user',
-      parts: [{ text: params.message }],
-    },
-  ];
-
-  const payload = {
-    system_instruction: {
-      parts: [{ text: systemInstructionText }],
-    },
-    contents,
-    generationConfig: {
-      temperature: 0.7,
-      maxOutputTokens: 800,
-    },
-  };
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    let errorDetail = `Status code ${response.status}`;
-    try {
-      const errJson = await response.json();
-      if (errJson?.error?.message) {
-        errorDetail = errJson.error.message;
-      }
-    } catch {
-      // Ignore json parse error
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents }),
     }
-    throw new Error(`Gemini API Error: ${errorDetail}`);
-  }
+  );
+  if (!res.ok) throw new Error(`Gemini API error: HTTP ${res.status}`);
+  const data = await res.json();
+  return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+}
 
-  const data = await response.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    throw new Error("No response generated from teacher. Let's try again! 🌟");
-  }
-
-  return text;
+export async function generateInitialScenarioMessage(params: {
+  apiKey: string;
+  teacherGender: TeacherGender;
+  gradeLevel?: GradeLevel;
+  chatModel?: string;
+  speechAct: SpeechAct;
+  mode: 'learning' | 'assessment';
+  difficulty?: DifficultyLevel;
+  teachingLanguage?: 'english' | 'urdu';
+  studentName?: string;
+}): Promise<string> {
+  return generateScenario(params);
 }

@@ -1,5 +1,5 @@
-import type { TeacherGender, GradeLevel } from '../types/api';
-import { buildSystemInstruction } from './instructions';
+import type { TeacherGender, GradeLevel, SpeechAct, DifficultyLevel, ChatMessage } from '../types/api';
+import { buildLiveSystemInstruction } from './instructions';
 
 export const GEMINI_LIVE_MODEL_STORAGE = 'gemini_live_model_v1';
 export const DEFAULT_LIVE_MODEL = 'gemini-2.5-flash-native-audio-latest';
@@ -51,9 +51,14 @@ export interface GeminiLiveCallbacks {
 export interface LiveConnectOptions {
   apiKey: string;
   teacherGender: TeacherGender;
-  gradeLevel: GradeLevel;
+  gradeLevel?: GradeLevel;
   voiceName?: string;
   liveModel?: string;
+  speechAct?: SpeechAct;
+  mode?: 'learning' | 'assessment';
+  difficulty?: DifficultyLevel;
+  teachingLanguage?: 'english' | 'urdu';
+  history?: ChatMessage[];
   callbacks: GeminiLiveCallbacks;
 }
 
@@ -82,6 +87,7 @@ export class GeminiLiveClient {
   private isClosed = false;
   private isReady = false;
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+  private hasReceivedOutputTranscription = false;
 
   constructor(private options: LiveConnectOptions) {}
 
@@ -143,7 +149,14 @@ export class GeminiLiveClient {
       this.ws.onopen = () => {
         const defaultVoice = this.options.teacherGender === 'male' ? 'Puck' : 'Aoede';
         const selectedVoice = this.options.voiceName || defaultVoice;
-        const systemPrompt = buildSystemInstruction(this.options.teacherGender, this.options.gradeLevel);
+        const systemPrompt = buildLiveSystemInstruction(
+          this.options.teacherGender,
+          this.options.speechAct,
+          this.options.mode || 'learning',
+          this.options.difficulty || 'intermediate',
+          this.options.teachingLanguage || 'english',
+          this.options.history
+        );
 
         const rawModel = (this.options.liveModel?.trim() || resolveLiveModel()).trim();
         const effectiveModel =
@@ -210,6 +223,14 @@ export class GeminiLiveClient {
               this.options.callbacks.onInterrupted();
             }
 
+            // Teacher speech transcription (outputTranscription)
+            const outTranscription =
+              serverContent.outputTranscription || serverContent.output_transcription;
+            if (outTranscription?.text) {
+              this.hasReceivedOutputTranscription = true;
+              this.options.callbacks.onTranscript('assistant', outTranscription.text);
+            }
+
             // Audio parts from model turn
             const modelTurn = serverContent.modelTurn || serverContent.model_turn;
             if (modelTurn?.parts) {
@@ -225,19 +246,13 @@ export class GeminiLiveClient {
                 if (
                   part.text &&
                   !part.thought &&
+                  !this.hasReceivedOutputTranscription &&
                   !serverContent.outputTranscription &&
                   !serverContent.output_transcription
                 ) {
                   this.options.callbacks.onTranscript('assistant', part.text);
                 }
               }
-            }
-
-            // Teacher speech transcription (outputTranscription)
-            const outTranscription =
-              serverContent.outputTranscription || serverContent.output_transcription;
-            if (outTranscription?.text) {
-              this.options.callbacks.onTranscript('assistant', outTranscription.text);
             }
 
             // Student user input transcription (inputTranscription)

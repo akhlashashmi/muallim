@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CallStatus, TranscriptEntry, TeacherGender, GradeLevel } from '../types/api';
+import type {
+  CallStatus,
+  TranscriptEntry,
+  TeacherGender,
+  GradeLevel,
+  LiveStartOptions,
+} from '../types/api';
 import { GeminiLiveClient } from '../lib/gemini-live-client';
+import {
+  startRingingTone,
+  stopRingingTone,
+  playCallStartTone,
+  playCallEndTone,
+  playCallErrorTone,
+} from '../lib/audio-cues';
 
-export type StartLiveCallOptions = {
-  apiKey: string;
-  voiceName?: string;
-  teacherGender: TeacherGender;
-  gradeLevel: GradeLevel;
-  liveModel?: string;
-};
+export type StartLiveCallOptions = LiveStartOptions;
 
 type AudioGraph = {
   context: AudioContext;
@@ -54,6 +61,19 @@ function assertAudioSupport(): void {
   }
 }
 
+function mergeStreamingText(existing: string, incoming: string): string {
+  const trimmedIncoming = incoming.trim();
+  if (!existing) return trimmedIncoming;
+  if (!trimmedIncoming) return existing;
+  if (existing.endsWith(trimmedIncoming)) return existing;
+  const endsWithAlnum = /[a-zA-Z0-9]$/.test(existing);
+  const startsWithAlnum = /^[a-zA-Z0-9]/.test(trimmedIncoming);
+  if (endsWithAlnum && (startsWithAlnum || incoming.startsWith(' '))) {
+    return `${existing} ${trimmedIncoming}`;
+  }
+  return existing + incoming;
+}
+
 export function useLiveAudioCall() {
   const [state, setState] = useState<LiveAudioState>(initialState);
 
@@ -63,6 +83,7 @@ export function useLiveAudioCall() {
   const stoppingRef = useRef(false);
   const lastLevelUpdateRef = useRef(0);
   const currentLevelsRef = useRef<{ user: number; assistant: number }>({ user: 0, assistant: 0 });
+  const lastAssistantAudioTimeRef = useRef(0);
 
   const clearPlaybackQueue = useCallback(() => {
     graphRef.current?.playbackNode.port.postMessage({ type: 'clear' });
@@ -161,9 +182,12 @@ export function useLiveAudioCall() {
     });
 
     playbackNode.port.onmessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; level?: number };
+      const data = event.data as { type?: string; level?: number; isPlaying?: boolean };
       if (data?.type === 'playbackLevel' && typeof data.level === 'number') {
         updateAudioLevels(undefined, data.level);
+        if (data.level > 0.01 || data.isPlaying) {
+          lastAssistantAudioTimeRef.current = Date.now();
+        }
       }
     };
 
@@ -195,10 +219,13 @@ export function useLiveAudioCall() {
       stoppingRef.current = false;
       mutedRef.current = false;
 
+      // Start realistic calling ring tone
+      startRingingTone();
+
       setState({
         ...initialState,
-        status: 'permission',
-        notice: 'Requesting microphone permission...',
+        status: 'connecting',
+        notice: null,
       });
 
       try {
@@ -207,31 +234,47 @@ export function useLiveAudioCall() {
         setState((c) => ({
           ...c,
           status: 'connecting',
-          notice: 'Connecting directly to Gemini Live API...',
+          notice: null,
         }));
 
         const client = new GeminiLiveClient({
           apiKey: options.apiKey,
           teacherGender: options.teacherGender,
-          gradeLevel: options.gradeLevel,
+          gradeLevel: options.gradeLevel || 'college',
           voiceName: options.voiceName,
           liveModel: options.liveModel,
+          speechAct: options.speechAct,
+          mode: options.mode,
+          difficulty: options.difficulty,
+          history: options.history,
           callbacks: {
             onReady: () => {
+              stopRingingTone();
+              playCallStartTone();
               setState((c) => ({ ...c, status: 'live', error: null, notice: null }));
             },
             onAudioData: (buffer) => {
+              lastAssistantAudioTimeRef.current = Date.now();
               graph.playbackNode.port.postMessage({ type: 'audio', buffer }, [buffer]);
             },
             onTranscript: (speaker, text) => {
-              if (!text) return;
+              const cleaned = text.trim();
+              if (!cleaned) return;
+
+              // Filter out stray 1-3 character echo artifacts while assistant was speaking
+              const now = Date.now();
+              const isAssistantSpeaking = now - lastAssistantAudioTimeRef.current < 450;
+              if (speaker === 'user' && isAssistantSpeaking && cleaned.length <= 3) {
+                return;
+              }
+
               setState((current) => {
                 const list = [...current.transcripts];
                 const last = list[list.length - 1];
                 if (last && last.speaker === speaker) {
                   list[list.length - 1] = {
                     ...last,
-                    text: last.text + text,
+                    text: mergeStreamingText(last.text, text),
                     timestamp: Date.now(),
                   };
                   return { ...current, transcripts: list, activeSpeaker: speaker };
@@ -241,7 +284,7 @@ export function useLiveAudioCall() {
                   activeSpeaker: speaker,
                   transcripts: [
                     ...list.slice(-49),
-                    { id: crypto.randomUUID(), speaker, text, timestamp: Date.now() },
+                    { id: crypto.randomUUID(), speaker, text: cleaned, timestamp: Date.now() },
                   ],
                 };
               });
@@ -257,15 +300,19 @@ export function useLiveAudioCall() {
             onTurnComplete: () => {
               setState((c) => ({ ...c, activeSpeaker: 'idle' }));
             },
-            onError: (err) => {
-              setState((c) => ({ ...c, status: 'error', error: err.message }));
+            onError: () => {
+              stopRingingTone();
+              playCallErrorTone();
+              setState((c) => ({ ...c, status: 'ended', error: null }));
             },
-            onClose: (_code, reason) => {
+            onClose: () => {
+              stopRingingTone();
               if (!stoppingRef.current) {
+                playCallEndTone();
                 setState((c) => ({
                   ...c,
                   status: 'ended',
-                  notice: reason || 'Live call ended',
+                  notice: null,
                   level: 0,
                   assistantLevel: 0,
                   activeSpeaker: 'idle',
@@ -277,25 +324,34 @@ export function useLiveAudioCall() {
 
         clientRef.current = client;
 
-        // Route mic node to Gemini Live client
+        // Route mic node to Gemini Live client with echo gating
         graph.micNode.port.onmessage = (event: MessageEvent) => {
           const data = event.data as { type?: string; buffer?: ArrayBuffer; level?: number };
+          const micLevel = typeof data.level === 'number' ? data.level : 0;
           if (typeof data.level === 'number') {
             updateAudioLevels(data.level, undefined);
           }
           if (data.type === 'audio' && data.buffer && !mutedRef.current) {
+            const now = Date.now();
+            const isAssistantSpeaking = now - lastAssistantAudioTimeRef.current < 450;
+            // Suppress acoustic speaker bleed while assistant is outputting speech
+            if (isAssistantSpeaking && micLevel < 0.22) {
+              return;
+            }
             client.sendAudioChunk(data.buffer);
           }
         };
 
         await client.connect();
-      } catch (err) {
+      } catch {
+        stopRingingTone();
+        playCallErrorTone();
         stoppingRef.current = true;
         await cleanup();
         setState((c) => ({
           ...c,
-          status: 'error',
-          error: err instanceof Error ? err.message : 'Unable to connect to Gemini Live.',
+          status: 'ended',
+          error: null,
         }));
       }
     },
@@ -304,7 +360,9 @@ export function useLiveAudioCall() {
 
   const endCall = useCallback(async () => {
     stoppingRef.current = true;
-    setState((c) => ({ ...c, status: 'ending', notice: 'Ending call...' }));
+    stopRingingTone();
+    playCallEndTone();
+    setState((c) => ({ ...c, status: 'ending', notice: null }));
     await cleanup();
     setState((c) => ({
       ...c,
@@ -319,6 +377,7 @@ export function useLiveAudioCall() {
 
   const resetCall = useCallback(async () => {
     stoppingRef.current = true;
+    stopRingingTone();
     await cleanup();
     setState({ ...initialState, status: 'idle' });
   }, [cleanup]);

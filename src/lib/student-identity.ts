@@ -1,112 +1,91 @@
-export const STUDENT_ID_STORAGE_KEY = 'teacher_assistant_student_id_v1';
+import type { StudentProfile, DifficultyLevel } from '../types/api';
 
-export type StudentValidationResult = {
-  valid: boolean;
-  error?: string;
-  normalizedCode?: string;
+export const STUDENT_PROFILE_STORAGE_KEY = 'speech_acts_student_profile_v1';
+
+export const DEFAULT_STUDENT: StudentProfile = {
+  studentId: '001',
+  name: 'Ayesha Student',
+  email: 'ayesha@student.edu',
+  difficultyLevel: 'intermediate',
+  isAuthenticated: true,
 };
 
-/**
- * Validates a 4-character student identification code.
- * Rules:
- * - Exactly 4 alphanumeric characters (numbers 0-9 or letters A-Z)
- * - All 4 characters must be unique (no duplicates)
- */
-export function validateStudentCode(rawCode: string): StudentValidationResult {
-  const code = (rawCode || '').trim().toUpperCase();
-
-  if (!code) {
-    return { valid: false, error: 'Please enter your 4-digit/character code' };
-  }
-
-  if (code.length < 4) {
-    return { valid: false, error: `Enter all 4 characters (${code.length}/4 entered)` };
-  }
-
-  if (code.length > 4) {
-    return { valid: false, error: 'Code must be exactly 4 characters' };
-  }
-
-  if (!/^[A-Z0-9]{4}$/.test(code)) {
-    return { valid: false, error: 'Code can only contain letters and numbers (A-Z, 0-9)' };
-  }
-
-  const chars = code.split('');
-  const uniqueChars = new Set(chars);
-
-  if (uniqueChars.size !== 4) {
-    // Find duplicate characters for clear feedback
-    const duplicates = chars.filter((char, index) => chars.indexOf(char) !== index);
-    const uniqueDuplicates = Array.from(new Set(duplicates));
-    return {
-      valid: false,
-      error: `All 4 characters must be unique! Repeated: ${uniqueDuplicates.join(', ')}`,
-    };
-  }
-
-  return { valid: true, normalizedCode: code };
-}
-
-/**
- * Retrieves the saved student code from localStorage if available and valid.
- */
-export function getSavedStudentId(): string | null {
+export function getSavedStudentProfile(): StudentProfile {
   try {
-    const stored = localStorage.getItem(STUDENT_ID_STORAGE_KEY);
-    if (!stored) return null;
-
-    const validation = validateStudentCode(stored);
-    if (validation.valid && validation.normalizedCode) {
-      return validation.normalizedCode;
+    const stored = localStorage.getItem(STUDENT_PROFILE_STORAGE_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed && typeof parsed.studentId === 'string') {
+        return {
+          studentId: parsed.studentId || '001',
+          name: parsed.name || (parsed.studentId === '001' ? 'Ayesha Student' : `Student ${parsed.studentId}`),
+          email: parsed.email || `${parsed.studentId}@student.edu`,
+          difficultyLevel: (parsed.difficultyLevel as DifficultyLevel) || 'intermediate',
+          isAuthenticated: parsed.isAuthenticated !== false,
+        };
+      }
     }
-    return null;
+    return DEFAULT_STUDENT;
   } catch {
-    return null;
+    return DEFAULT_STUDENT;
   }
 }
 
-/**
- * Persists the student identification code to localStorage.
- */
-export function saveStudentId(code: string): boolean {
+export function saveStudentProfile(profile: StudentProfile): void {
   try {
-    const validation = validateStudentCode(code);
-    if (!validation.valid || !validation.normalizedCode) {
-      return false;
-    }
-    localStorage.setItem(STUDENT_ID_STORAGE_KEY, validation.normalizedCode);
-    return true;
+    localStorage.setItem(STUDENT_PROFILE_STORAGE_KEY, JSON.stringify(profile));
   } catch {
-    return false;
+    // Ignore storage quota errors
   }
 }
 
-/**
- * Clears the saved student identification code from localStorage.
- */
-export function clearStudentId(): void {
-  try {
-    localStorage.removeItem(STUDENT_ID_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
+export function studentLogin(studentId: string, _password?: string, name?: string): StudentProfile {
+  const cleanId = studentId.trim() || '001';
+  const cleanName = name?.trim() || (cleanId === '001' ? 'Ayesha Student' : `Student ${cleanId}`);
+  const cleanEmail = `${cleanId.toLowerCase()}@student.edu`;
+
+  const existing = getSavedStudentProfile();
+  const profile: StudentProfile = {
+    studentId: cleanId,
+    name: cleanName,
+    email: cleanEmail,
+    difficultyLevel: existing.studentId === cleanId ? existing.difficultyLevel : 'intermediate',
+    isAuthenticated: true,
+  };
+
+  saveStudentProfile(profile);
+  return profile;
 }
 
-/**
- * Generates a random 4-character code with 4 guaranteed unique alphanumeric characters.
- * Uses unambiguous characters (skipping easily confused 0/O, 1/I).
- */
+export function studentLogout(): StudentProfile {
+  const profile: StudentProfile = {
+    ...getSavedStudentProfile(),
+    isAuthenticated: false,
+  };
+  saveStudentProfile(profile);
+  return profile;
+}
+
+export function updateStudentDifficulty(level: DifficultyLevel): void {
+  const current = getSavedStudentProfile();
+  current.difficultyLevel = level;
+  saveStudentProfile(current);
+}
+
+export function getStudentInitials(name: string): string {
+  if (!name.trim()) return 'AS';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+export function validateStudentCode(code: string): { valid: boolean; normalizedCode: string; error?: string } {
+  const trimmed = code.trim().toUpperCase();
+  if (!trimmed) return { valid: false, normalizedCode: '', error: 'Student ID is required.' };
+  return { valid: true, normalizedCode: trimmed };
+}
+
 export function generateUniqueStudentCode(): string {
-  const charset = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const selected: string[] = [];
-
-  while (selected.length < 4) {
-    const randomIndex = Math.floor(Math.random() * charset.length);
-    const char = charset[randomIndex];
-    if (!selected.includes(char)) {
-      selected.push(char);
-    }
-  }
-
-  return selected.join('');
+  const num = Math.floor(Math.random() * 20) + 1;
+  return num.toString().padStart(3, '0');
 }

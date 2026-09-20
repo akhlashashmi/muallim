@@ -1,98 +1,113 @@
 import React from 'react';
-import type { HealthResponse, TeacherGender, GradeLevel } from '../types/api';
-import { TeacherMascot } from './TeacherMascot';
+import { ArrowLeft, Volume2, VolumeX } from 'lucide-react';
+import type { ActiveView, SpeechAct, StudentProfile } from '../types/api';
 
 type HeaderProps = {
-  health: HealthResponse | null;
-  teacherName: string;
-  teacherGender: TeacherGender;
-  gradeLevel?: GradeLevel;
+  activeView: ActiveView;
+  onNavigateHome: () => void;
+  selectedSpeechAct?: SpeechAct;
+  onSelectSpeechAct?: (act: SpeechAct) => void;
+  studentProfile: StudentProfile;
+  isOnline?: boolean;
   isCallActive?: boolean;
-  studentId?: string | null;
-  onOpenStudentModal?: () => void;
+  isAudioMuted?: boolean;
+  onToggleAudioMute?: () => void;
 };
 
 export const Header: React.FC<HeaderProps> = ({
-  health,
-  teacherName,
-  teacherGender,
-  gradeLevel = 'kindergarten',
+  activeView,
+  onNavigateHome,
+  selectedSpeechAct = 'request',
+  onSelectSpeechAct,
+  studentProfile,
+  isOnline = true,
   isCallActive = false,
-  studentId,
-  onOpenStudentModal,
+  isAudioMuted = false,
+  onToggleAudioMute,
 }) => {
-  const isReady = Boolean(health?.gemini_configured);
-  const gradeLabel = gradeLevel === 'primary' ? 'Primary School' : 'Kindergarten';
+  const getSpeechActBadgeClass = (act: SpeechAct) => {
+    switch (act) {
+      case 'request':
+        return 'speech-badge speech-badge--request';
+      case 'refusal':
+        return 'speech-badge speech-badge--refusal';
+      case 'apology':
+        return 'speech-badge speech-badge--apology';
+    }
+  };
 
   return (
-    <header className="top-header" aria-label="Classroom Header">
-      {/* Mobile-Only Header Brand Lockup */}
-      <div className="mobile-header-brand">
-        <div className="mobile-header-avatar">
-          <TeacherMascot size={34} mood={isCallActive ? 'talking' : 'happy'} />
-        </div>
-        <div className="mobile-header-info">
-          <span className="mobile-header-name">{teacherName}</span>
-          <span className="mobile-header-grade">{gradeLabel}</span>
-        </div>
-      </div>
+    <header className="top-header-bar" aria-label="Classroom Header">
+      {activeView === 'home' ? (
+        <div className="header-home-content">
+          <div className="header-status-group">
+            <div className="online-status-pill">
+              <span className={`status-dot ${isOnline ? 'status-dot--online' : 'status-dot--offline'}`} />
+              <span className="status-label">{isOnline ? 'Online' : 'Offline'}</span>
+            </div>
 
-      {/* Desktop Greeting Lockup */}
-      <div className="top-greeting-lockup">
-        <h2 className="top-greeting-title">
-          Good day! {teacherName} is here! 🌟
-        </h2>
-        <span className="top-greeting-subtitle">
-          Kindergarten &amp; Primary School Teacher
-        </span>
-      </div>
-
-      {/* Status Badges & Student Badge */}
-      <div className="top-actions">
-        {studentId ? (
-          <button
-            type="button"
-            className="student-header-badge"
-            onClick={onOpenStudentModal}
-            title={`Active Student: #${studentId}. Click to switch.`}
-            aria-label={`Student code ${studentId}. Click to switch.`}
-          >
-            <span className="student-header-badge-icon">🎒</span>
-            <span className="student-header-badge-text">
-              <span className="student-header-badge-code">#{studentId}</span>
-            </span>
-            <span className="student-header-badge-switch desktop-only">Switch</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="student-header-badge student-header-badge--unidentified"
-            onClick={onOpenStudentModal}
-            title="Identify Student"
-          >
-            <span className="student-header-badge-icon">🎒</span>
-            <span className="student-header-badge-text">Identify</span>
-          </button>
-        )}
-
-        {isCallActive ? (
-          <div className="status-badge status-badge--call">
-            <span className="status-badge-dot status-badge-dot--pulse" />
-            <span className="status-badge-text desktop-only">In Live Call with {teacherName}</span>
-            <span className="status-badge-text mobile-only">Live Call</span>
+            {onToggleAudioMute && (
+              <button
+                type="button"
+                className="header-icon-btn"
+                onClick={onToggleAudioMute}
+                title={isAudioMuted ? 'Unmute Audio' : 'Mute Audio'}
+                aria-label="Toggle Audio"
+              >
+                {isAudioMuted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+              </button>
+            )}
           </div>
-        ) : (
-          <div className={`status-badge ${isReady ? 'status-badge--ready' : 'status-badge--connecting'}`}>
-            <span className="status-badge-dot" />
-            <span className="status-badge-text desktop-only">
-              {isReady ? 'Ready to teach' : 'Connecting to teacher...'}
-            </span>
-            <span className="status-badge-text mobile-only">
-              {isReady ? 'Online' : 'Connecting...'}
-            </span>
+        </div>
+      ) : (
+        <div className="header-page-content">
+          <div className="header-left-cluster">
+            <button
+              type="button"
+              className="header-back-btn"
+              onClick={onNavigateHome}
+              title="Return to Home"
+              aria-label="Return to Home"
+            >
+              <ArrowLeft size={20} />
+            </button>
+
+            <h2 className="header-page-title">
+              {activeView === 'learning' && 'Learning Mode'}
+              {activeView === 'assessment' && 'Assessment Mode'}
+              {activeView === 'history' && 'Chat History'}
+              {activeView === 'settings' && 'Settings'}
+            </h2>
           </div>
-        )}
-      </div>
+
+          {/* Right Speech Act Badge Selector */}
+          {(activeView === 'learning' || activeView === 'assessment') && (
+            <div className="header-right-cluster">
+              {isCallActive && (
+                <div className="header-call-live-tag">
+                  <span className="live-call-pulse-dot" />
+                  <span>Call Active</span>
+                </div>
+              )}
+
+              {onSelectSpeechAct && (
+                <div className="speech-act-selector-wrap">
+                  <select
+                    className={`speech-act-select ${getSpeechActBadgeClass(selectedSpeechAct)}`}
+                    value={selectedSpeechAct}
+                    onChange={(e) => onSelectSpeechAct(e.target.value as SpeechAct)}
+                    aria-label="Select Speech Act"
+                  >
+                    <option value="request">Request</option>
+                    <option value="refusal">Refusal</option>
+                    <option value="apology">Apology</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </header>
   );
 };
