@@ -376,17 +376,28 @@ export default function App() {
 
   // Resets only the active mode's chat, leaving the other mode's session intact!
   const handleNewChat = () => {
-    setSessionsByMode((prev) => ({
-      ...prev,
-      [activeMode]: {
-        messages: [],
-        selectedSpeechAct: null,
-        activeSessionId: null,
-        attemptNumber: 1,
-      },
-    }));
+    if (isCallActive) {
+      endCall();
+    }
+    setSessionsByMode((prev) => {
+      const next = {
+        ...prev,
+        [activeMode]: {
+          messages: [],
+          selectedSpeechAct: null,
+          activeSessionId: null,
+          attemptNumber: 1,
+        },
+      };
+      try {
+        localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
     setActiveView('chat');
-    navigateTo(getNewChatPath());
+    navigateTo(getNewChatPath(activeMode));
   };
 
   const handleSelectSession = (session: HistorySession) => {

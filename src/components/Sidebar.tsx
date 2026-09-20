@@ -57,7 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const hasMore = filteredSessions.length > displayLimit;
 
   const currentChatPath = getChatPath(activeMode, activeSessionId);
-  const newChatPath = getNewChatPath();
+  const newChatPath = getNewChatPath(activeMode);
 
   return (
     <aside className="sidebar-container desktop-sidebar-only" aria-label="Navigation">
@@ -87,10 +87,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             href={newChatPath}
             className="sidebar-new-chat-btn"
             onClick={(e) => {
-              handleLinkClick(e, newChatPath, () => {
-                onNewChat();
-                onViewChange('chat');
-              });
+              e.preventDefault();
+              onNewChat();
+              onViewChange('chat');
             }}
             title="Start a new conversation"
           >

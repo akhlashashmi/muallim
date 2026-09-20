@@ -49,11 +49,28 @@ export function parsePath(pathname: string): AppRoute {
     };
   }
 
-  // 2. New chat paths: /new-chat or /chats/new
-  if (normalized === '/new-chat' || normalized === '/chats/new') {
+  // 2. New chat paths: /new-chat, /chats/new, /chats/:mode/new
+  if (
+    normalized === '/new-chat' ||
+    normalized === '/chats/new' ||
+    normalized === '/chats/learning/new' ||
+    normalized === '/chats/learnings/new'
+  ) {
     return {
       view: 'chat',
       mode: 'learning',
+      sessionId: null,
+      settingsSection: 'profile',
+      isNewChat: true,
+    };
+  }
+  if (
+    normalized === '/chats/assessment/new' ||
+    normalized === '/chats/assessments/new'
+  ) {
+    return {
+      view: 'chat',
+      mode: 'assessment',
       sessionId: null,
       settingsSection: 'profile',
       isNewChat: true,
@@ -131,8 +148,8 @@ export function getChatPath(
 /**
  * Builds the new chat path.
  */
-export function getNewChatPath(): string {
-  return '/new-chat';
+export function getNewChatPath(mode: 'learning' | 'assessment' = 'learning'): string {
+  return mode === 'assessment' ? '/chats/assessment/new' : '/new-chat';
 }
 
 type RouteListener = (route: AppRoute) => void;

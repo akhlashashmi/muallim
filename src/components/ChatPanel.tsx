@@ -378,19 +378,19 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         </div>
       </main>
 
-      {/* ── Optional Next Scenario Bar ── */}
-      {messages.length > 0 && onNextScenario && awaitingResponse && !isCallActive && (
-        <div className="chatgpt-next-scenario-bar">
-          <button type="button" className="chatgpt-next-scenario-btn" onClick={onNextScenario}>
-            <RotateCcw size={13} />
-            <span>Generate another scenario</span>
-            <span className="scenario-tier-pill">{difficultyLevel}</span>
-          </button>
-        </div>
-      )}
-
-      {/* ── Bottom Floating Composer ── */}
+      {/* ── Bottom Floating Composer & Floating Actions ── */}
       <footer className="chatgpt-composer-wrapper">
+        {/* Floating Next Scenario Chip */}
+        {messages.length > 0 && onNextScenario && awaitingResponse && !isCallActive && (
+          <div className="chatgpt-next-scenario-bar">
+            <button type="button" className="chatgpt-next-scenario-btn" onClick={onNextScenario}>
+              <RotateCcw size={12} />
+              <span>Generate another scenario</span>
+              <span className="scenario-tier-pill">{difficultyLevel}</span>
+            </button>
+          </div>
+        )}
+
         {isCallActive ? (
           <div className="chatgpt-voice-bar" role="region" aria-label="Audio Conversation">
             <button
