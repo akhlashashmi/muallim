@@ -9,6 +9,11 @@ import {
   sendChatMessageDirect,
 } from './lib/gemini-rest';
 import { resolveLiveModel, saveLiveModel } from './lib/gemini-live-client';
+import {
+  getSavedStudentId,
+  saveStudentId,
+  clearStudentId,
+} from './lib/student-identity';
 import { useLiveAudioCall } from './hooks/useLiveAudioCall';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -16,6 +21,7 @@ import { ChatPanel } from './components/ChatPanel';
 import { TalkPanel } from './components/TalkPanel';
 import { SettingsPage } from './components/SettingsPage';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { StudentIdModal } from './components/StudentIdModal';
 
 const LOCAL_STORAGE_SETTINGS = 'teacher_assistant_settings_v2';
 
@@ -63,10 +69,28 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('chat');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
+  const [studentId, setStudentId] = useState<string | null>(getSavedStudentId);
+  const [isStudentModalOpen, setIsStudentModalOpen] = useState<boolean>(() => !getSavedStudentId());
 
   const teacherName = settings.teacherGender === 'male' ? 'Mr. Oliver' : 'Miss Sparkle';
 
   const { state: callState, startCall, endCall, resetCall, toggleMute, finishTurn } = useLiveAudioCall();
+
+  const handleSaveStudentId = (code: string) => {
+    saveStudentId(code);
+    setStudentId(code);
+    setIsStudentModalOpen(false);
+  };
+
+  const handleOpenStudentModal = () => {
+    setIsStudentModalOpen(true);
+  };
+
+  const handleClearStudentId = () => {
+    clearStudentId();
+    setStudentId(null);
+    setIsStudentModalOpen(true);
+  };
 
   const handleUpdateSettings = (updates: {
     teacherGender?: TeacherGender;
@@ -221,6 +245,8 @@ export default function App() {
         activeSpeaker={callState.activeSpeaker}
         level={callState.level}
         assistantLevel={callState.assistantLevel}
+        studentId={studentId}
+        onOpenStudentModal={handleOpenStudentModal}
       />
 
       {/* Main Workspace Area */}
@@ -232,6 +258,8 @@ export default function App() {
           teacherGender={settings.teacherGender}
           gradeLevel={settings.gradeLevel}
           isCallActive={isCallActive}
+          studentId={studentId}
+          onOpenStudentModal={handleOpenStudentModal}
         />
 
         {/* Central Display Card */}
@@ -290,6 +318,9 @@ export default function App() {
               apiKey={settings.apiKey}
               chatModel={settings.chatModel}
               liveModel={settings.liveModel}
+              studentId={studentId}
+              onOpenStudentModal={handleOpenStudentModal}
+              onClearStudentId={handleClearStudentId}
               onUpdate={handleUpdateSettings}
             />
           )}
@@ -303,6 +334,15 @@ export default function App() {
         onQuickCall={handleStartCall}
         isCallActive={isCallActive}
         teacherName={teacherName}
+      />
+
+      {/* Student Identification Modal */}
+      <StudentIdModal
+        isOpen={isStudentModalOpen}
+        currentStudentId={studentId}
+        teacherName={teacherName}
+        onSave={handleSaveStudentId}
+        onClose={studentId ? () => setIsStudentModalOpen(false) : undefined}
       />
     </div>
   );

@@ -8,6 +8,8 @@ type HeaderProps = {
   teacherGender: TeacherGender;
   gradeLevel?: GradeLevel;
   isCallActive?: boolean;
+  studentId?: string | null;
+  onOpenStudentModal?: () => void;
 };
 
 export const Header: React.FC<HeaderProps> = ({
@@ -16,6 +18,8 @@ export const Header: React.FC<HeaderProps> = ({
   teacherGender,
   gradeLevel = 'kindergarten',
   isCallActive = false,
+  studentId,
+  onOpenStudentModal,
 }) => {
   const isReady = Boolean(health?.gemini_configured);
   const gradeLabel = gradeLevel === 'primary' ? 'Primary School' : 'Kindergarten';
@@ -43,8 +47,34 @@ export const Header: React.FC<HeaderProps> = ({
         </span>
       </div>
 
-      {/* Status Badges */}
+      {/* Status Badges & Student Badge */}
       <div className="top-actions">
+        {studentId ? (
+          <button
+            type="button"
+            className="student-header-badge"
+            onClick={onOpenStudentModal}
+            title={`Active Student: #${studentId}. Click to switch.`}
+            aria-label={`Student code ${studentId}. Click to switch.`}
+          >
+            <span className="student-header-badge-icon">🎒</span>
+            <span className="student-header-badge-text">
+              <span className="student-header-badge-code">#{studentId}</span>
+            </span>
+            <span className="student-header-badge-switch desktop-only">Switch</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="student-header-badge student-header-badge--unidentified"
+            onClick={onOpenStudentModal}
+            title="Identify Student"
+          >
+            <span className="student-header-badge-icon">🎒</span>
+            <span className="student-header-badge-text">Identify</span>
+          </button>
+        )}
+
         {isCallActive ? (
           <div className="status-badge status-badge--call">
             <span className="status-badge-dot status-badge-dot--pulse" />

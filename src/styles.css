@@ -2333,3 +2333,603 @@ body {
   }
 }
 
+/* =========================================================================
+   STUDENT IDENTIFICATION SYSTEM (Header Badge, Sidebar Card, Settings, Modal)
+   ========================================================================= */
+
+/* 1. Header Student Badge */
+.student-header-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 2px solid #FFD9C2;
+  background: linear-gradient(135deg, #FFF6F0 0%, #FFFFFF 100%);
+  color: var(--text-main);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 0.88rem;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(255, 107, 53, 0.08);
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.student-header-badge:hover {
+  transform: translateY(-1.5px);
+  border-color: var(--primary);
+  box-shadow: 0 4px 14px rgba(255, 107, 53, 0.2);
+  background: #FFF2EB;
+}
+
+.student-header-badge-icon {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.student-header-badge-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.student-header-badge-code {
+  font-weight: 900;
+  color: var(--primary);
+  letter-spacing: 0.04em;
+}
+
+.student-header-badge-switch {
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #FFE8DC;
+  color: var(--primary-dark);
+  margin-left: 2px;
+}
+
+.student-header-badge--unidentified {
+  border-color: #FCD34D;
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+/* 2. Sidebar Student Card */
+.sidebar-student-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, #FFF8F3, #FFFFFF);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+  margin-top: -6px;
+}
+
+.sidebar-student-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sidebar-student-avatar {
+  font-size: 1.25rem;
+  line-height: 1;
+  background: #FFEFE5;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid #FFD9C2;
+}
+
+.sidebar-student-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-student-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+}
+
+.sidebar-student-code {
+  font-size: 0.96rem;
+  font-weight: 900;
+  color: var(--primary);
+  letter-spacing: 0.04em;
+}
+
+.sidebar-student-switch-btn {
+  background: #FFF1E8;
+  border: 1px solid #FFCCB0;
+  color: var(--primary-dark);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.sidebar-student-switch-btn:hover {
+  background: var(--primary);
+  color: white;
+  border-color: var(--primary);
+  transform: scale(1.04);
+}
+
+/* 3. Settings Student Section */
+.student-settings-box {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 20px;
+  padding: 20px;
+  margin-top: 14px;
+}
+
+.student-settings-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.student-settings-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.student-settings-avatar {
+  font-size: 2rem;
+  width: 52px;
+  height: 52px;
+  background: linear-gradient(135deg, #FFEFE5, #FFE2D1);
+  border: 2px solid #FFCCB0;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(255, 107, 53, 0.15);
+}
+
+.student-settings-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.student-settings-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+}
+
+.student-settings-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.student-settings-code {
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: var(--primary-dark);
+  letter-spacing: 0.05em;
+}
+
+.student-settings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #059669;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.student-settings-no-code {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--coral);
+}
+
+.student-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.student-settings-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #FF6B35, #FA5216);
+  color: white;
+  border: none;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  padding: 10px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(255, 107, 53, 0.28);
+  transition: all 0.2s ease;
+}
+
+.student-settings-switch-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(255, 107, 53, 0.38);
+}
+
+.student-settings-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #FFF1F1;
+  border: 1.5px solid #FCA5A5;
+  color: #DC2626;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  padding: 9px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.student-settings-clear-btn:hover {
+  background: #DC2626;
+  color: white;
+  border-color: #DC2626;
+}
+
+/* 4. Student Identification Modal */
+.student-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: grid;
+  place-items: center;
+  background: rgba(35, 24, 18, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 20px;
+  animation: modalFadeIn 0.25s ease-out;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.student-modal-card {
+  background: var(--surface);
+  border: 2.5px solid var(--border);
+  border-radius: 32px;
+  box-shadow: 0 24px 70px rgba(35, 24, 18, 0.24);
+  padding: 36px 32px;
+  max-width: 480px;
+  width: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: modalScaleUp 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes modalScaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.student-modal-close-btn {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  background: #FAF7F2;
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.student-modal-close-btn:hover {
+  background: #FFF1E8;
+  border-color: var(--primary);
+  color: var(--primary);
+  transform: rotate(90deg);
+}
+
+.student-modal-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.student-modal-mascot-pod {
+  position: relative;
+  margin-bottom: 2px;
+}
+
+.student-modal-backpack-badge {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  font-size: 20px;
+  background: #FFF3E0;
+  border: 2px solid #FFB74D;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+}
+
+.student-modal-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.student-modal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid #FFD9C2;
+}
+
+.student-modal-title {
+  margin: 2px 0 0 0;
+  font-size: 1.55rem;
+  font-weight: 900;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+
+.student-modal-subtitle {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  max-width: 380px;
+}
+
+/* OTP 4-Box Inputs */
+.otp-container {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.otp-label {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.otp-boxes-row {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+}
+
+.otp-box {
+  width: 62px;
+  height: 68px;
+  text-align: center;
+  font-size: 1.85rem;
+  font-weight: 900;
+  font-family: inherit;
+  border-radius: 18px;
+  border: 2.5px solid var(--border);
+  background: #FAF7F2;
+  color: var(--text-main);
+  outline: none;
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  caret-color: var(--primary);
+  box-shadow: 0 2px 6px rgba(35, 24, 18, 0.04);
+}
+
+.otp-box:focus {
+  border-color: var(--primary);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 4px rgba(255, 107, 53, 0.18), 0 4px 12px rgba(255, 107, 53, 0.15);
+  transform: translateY(-2px);
+}
+
+.otp-box--filled {
+  border-color: var(--primary-dark);
+  background: #FFF9F5;
+  color: var(--primary-dark);
+}
+
+.otp-box--error {
+  border-color: #EF4444;
+  background: #FFF5F5;
+  color: #EF4444;
+}
+
+.otp-boxes-row--error {
+  animation: otpShake 0.4s ease-in-out;
+}
+
+@keyframes otpShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
+.otp-error-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #DC2626;
+  background: #FEE2E2;
+  border: 1px solid #FCA5A5;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-top: 4px;
+  animation: modalFadeIn 0.2s ease;
+}
+
+.otp-success-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #059669;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  margin-top: 4px;
+  animation: modalFadeIn 0.2s ease;
+}
+
+/* Helpers */
+.student-modal-helpers {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+}
+
+.student-modal-generate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #FFFBF8;
+  border: 1.5px dashed var(--border-hover);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.student-modal-generate-btn:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-dark);
+  transform: scale(1.03);
+}
+
+.student-modal-actions {
+  margin-top: 22px;
+  width: 100%;
+}
+
+.student-modal-submit-btn {
+  width: 100%;
+  background: linear-gradient(135deg, #FF6B35, #FA5216);
+  color: white;
+  border: none;
+  border-radius: 18px;
+  padding: 14px 24px;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 900;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 6px 20px rgba(255, 107, 53, 0.35);
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.student-modal-submit-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 26px rgba(255, 107, 53, 0.44);
+  background: linear-gradient(135deg, #FA5216, #FF7844);
+}
+
+.student-modal-submit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.student-modal-footer-note {
+  margin-top: 18px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.4;
+  margin-bottom: 0;
+}
+
+/* Mobile Responsiveness for OTP Modal */
+@media (max-width: 520px) {
+  .student-modal-card {
+    padding: 28px 20px;
+    border-radius: 24px;
+  }
+
+  .otp-boxes-row {
+    gap: 8px;
+  }
+
+  .otp-box {
+    width: 52px;
+    height: 58px;
+    font-size: 1.55rem;
+    border-radius: 14px;
+  }
+
+  .student-modal-title {
+    font-size: 1.3rem;
+  }
+
+  .student-header-badge-text .desktop-only {
+    display: none;
+  }
+}
+
+

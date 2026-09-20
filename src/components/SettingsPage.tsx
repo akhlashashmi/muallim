@@ -12,6 +12,9 @@ import {
   Check,
   Cpu,
   Radio,
+  UserCheck,
+  RefreshCw,
+  LogOut,
 } from 'lucide-react';
 import type { TeacherGender, GradeLevel } from '../types/api';
 import { validateApiKey } from '../lib/gemini-rest';
@@ -23,6 +26,9 @@ type SettingsPageProps = {
   apiKey: string;
   chatModel: string;
   liveModel: string;
+  studentId?: string | null;
+  onOpenStudentModal?: () => void;
+  onClearStudentId?: () => void;
   onUpdate: (updates: {
     teacherGender?: TeacherGender;
     gradeLevel?: GradeLevel;
@@ -40,6 +46,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   apiKey,
   chatModel,
   liveModel,
+  studentId,
+  onOpenStudentModal,
+  onClearStudentId,
   onUpdate,
 }) => {
   const [justSaved, setJustSaved] = useState(false);
@@ -119,10 +128,66 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </div>
 
       <div className="settings-content">
-        {/* Section 1: Gemini API Key (Stateless / Free Cloud Hosting) */}
+        {/* Section 1: Student Identification */}
         <section className="settings-section">
           <div className="section-title-row">
             <span className="section-step-num">1</span>
+            <div>
+              <h3>Student Identification Profile</h3>
+              <p>Your unique 4-character student code saved locally in browser memory</p>
+            </div>
+          </div>
+
+          <div className="student-settings-box">
+            <div className="student-settings-card">
+              <div className="student-settings-left">
+                <div className="student-settings-avatar">🎒</div>
+                <div className="student-settings-info">
+                  <span className="student-settings-title">Active Student</span>
+                  <div className="student-settings-code-row">
+                    {studentId ? (
+                      <>
+                        <span className="student-settings-code">#{studentId}</span>
+                        <span className="student-settings-status">
+                          <CheckCircle size={14} /> Saved in memory
+                        </span>
+                      </>
+                    ) : (
+                      <span className="student-settings-no-code">No student code set</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="student-settings-actions">
+                <button
+                  type="button"
+                  className="student-settings-switch-btn"
+                  onClick={onOpenStudentModal}
+                >
+                  <RefreshCw size={16} />
+                  <span>{studentId ? 'Switch / Change Code' : 'Enter Code'}</span>
+                </button>
+                {studentId && onClearStudentId && (
+                  <button
+                    type="button"
+                    className="student-settings-clear-btn"
+                    onClick={onClearStudentId}
+                    title="Clear saved student code from this browser"
+                  >
+                    <LogOut size={16} />
+                    <span>Clear Code</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: Gemini API Key (Stateless / Free Cloud Hosting) */}
+        <section className="settings-section">
+          <div className="section-title-row">
+            <span className="section-step-num">2</span>
             <div>
               <h3>Gemini API Configuration</h3>
               <p>Direct browser connection to Google Gemini. Zero backend needed.</p>
@@ -196,10 +261,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </section>
 
-        {/* Section 2: Gemini Models (GEMINI_CHAT_MODEL & GEMINI_LIVE_MODEL) */}
+        {/* Section 3: Gemini Models (GEMINI_CHAT_MODEL & GEMINI_LIVE_MODEL) */}
         <section className="settings-section">
           <div className="section-title-row">
-            <span className="section-step-num">2</span>
+            <span className="section-step-num">3</span>
             <div>
               <h3>Gemini AI Models</h3>
               <p>Configure model versions for text chat and real-time live voice</p>
@@ -291,10 +356,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </section>
 
-        {/* Section 3: Teacher Persona */}
+        {/* Section 4: Teacher Persona */}
         <section className="settings-section">
           <div className="section-title-row">
-            <span className="section-step-num">3</span>
+            <span className="section-step-num">4</span>
             <div>
               <h3>Choose Your Teacher Persona</h3>
               <p>Select whether you want a female or male teacher persona</p>
@@ -362,10 +427,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </section>
 
-        {/* Section 4: Learning Level */}
+        {/* Section 5: Learning Level */}
         <section className="settings-section">
           <div className="section-title-row">
-            <span className="section-step-num">4</span>
+            <span className="section-step-num">5</span>
             <div>
               <h3>Select Learning Level</h3>
               <p>Tailors the explanation depth, vocabulary, and topics</p>
@@ -419,10 +484,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </section>
 
-        {/* Section 5: Audio Voice */}
+        {/* Section 6: Audio Voice */}
         <section className="settings-section">
           <div className="section-title-row">
-            <span className="section-step-num">5</span>
+            <span className="section-step-num">6</span>
             <div>
               <h3>Teacher Voice Persona</h3>
               <p>Choose the audio voice for live voice calls with your teacher</p>

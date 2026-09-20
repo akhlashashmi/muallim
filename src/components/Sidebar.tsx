@@ -16,6 +16,8 @@ type SidebarProps = {
   activeSpeaker: 'user' | 'assistant' | 'idle';
   level: number;
   assistantLevel: number;
+  studentId?: string | null;
+  onOpenStudentModal?: () => void;
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -30,6 +32,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeSpeaker,
   level,
   assistantLevel,
+  studentId,
+  onOpenStudentModal,
 }) => {
   const isLive = callStatus === 'live';
   const isConnecting = callStatus === 'connecting' || callStatus === 'permission';
@@ -92,6 +96,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span className="nav-item-label">Settings</span>
         </button>
       </nav>
+
+      {/* Student Identification Card */}
+      <div className="sidebar-student-card">
+        <div className="sidebar-student-info">
+          <span className="sidebar-student-avatar">🎒</span>
+          <div className="sidebar-student-meta">
+            <span className="sidebar-student-label">Student ID</span>
+            <span className="sidebar-student-code">
+              {studentId ? `#${studentId}` : 'Not Set'}
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="sidebar-student-switch-btn"
+          onClick={onOpenStudentModal}
+          title={studentId ? 'Switch Student Code' : 'Enter Student Code'}
+        >
+          {studentId ? 'Switch' : 'Enter'}
+        </button>
+      </div>
 
       {/* Voice Orb Cartoon */}
       <div className="sidebar-voice-stage">
