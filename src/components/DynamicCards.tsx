@@ -3,7 +3,6 @@ import {
   Bookmark,
   Target,
   Users,
-  Gauge,
   Sparkles,
   CheckCircle2,
   AlertTriangle,
@@ -11,10 +10,12 @@ import {
   TrendingUp,
   Quote,
   Award,
-  Compass,
+  MapPin,
   Copy,
   Check,
   Plus,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import type {
   ScenarioPayload,
@@ -59,8 +60,20 @@ const RATING_COLOR: Record<Rating, { color: string; bg: string; ring: string }> 
   Developing: { color: '#e11d48', bg: '#fef2f2', ring: '#fecaca' },
 };
 
-function levelLabel(v: 'low' | 'medium' | 'high'): string {
-  return v.charAt(0).toUpperCase() + v.slice(1);
+function cleanSettingLabel(context?: string): string | null {
+  if (!context) return null;
+  const trimmed = context.trim();
+  // If it's a long sentence (>32 chars or >4 words), do not force into a small pill
+  if (trimmed.length > 32 || trimmed.includes('.') || trimmed.includes(';') || trimmed.split(' ').length > 4) {
+    return null;
+  }
+  return trimmed.replace(/\s*\([^)]*\)/g, '').trim() || null;
+}
+
+function getToneLabel(power?: string, imposition?: string): string {
+  if (power === 'high') return 'Formal & Respectful';
+  if (imposition === 'high') return 'Polite & Careful';
+  return 'Friendly & Casual';
 }
 
 /* ── Scenario Card ── */
@@ -68,79 +81,201 @@ function levelLabel(v: 'low' | 'medium' | 'high'): string {
 export const ScenarioCard: React.FC<{
   payload: ScenarioPayload;
   onSelectPrompt?: (q: string) => void;
-}> = ({ payload, onSelectPrompt }) => {
+  onInsertPhrase?: (phrase: string) => void;
+  hideTeaching?: boolean;
+}> = ({ payload, onSelectPrompt, onInsertPhrase, hideTeaching = false }) => {
   const { scenario, speechAct } = payload;
   const meta = ACT_META[speechAct];
   const [copied, setCopied] = useState(false);
+  const [isGuidanceOpen, setIsGuidanceOpen] = useState(true);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(`${scenario.title}\n\n${scenario.description}`);
+    navigator.clipboard.writeText(
+      `${scenario.title}\n\n${scenario.description}\n\nTask: ${scenario.promptQuestion}`
+    );
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const settingLabel = cleanSettingLabel(scenario.context);
+  const toneLabel = getToneLabel(scenario.powerDistance, scenario.imposition);
+
+  const hasConsiderations = Boolean(payload.keyConsiderations && payload.keyConsiderations.length > 0);
+  const hasPhrases = Boolean(payload.usefulPhrases && payload.usefulPhrases.length > 0);
+  const hasGuidance = !hideTeaching && (hasConsiderations || hasPhrases);
+
+  const isContextSentence = Boolean(
+    scenario.context &&
+    !settingLabel &&
+    scenario.context.length > 25 &&
+    !scenario.description.toLowerCase().includes(scenario.context.slice(0, 20).toLowerCase())
+  );
+
   return (
     <div className={`dyn-card scenario-card ${meta.cls}`}>
-      <div className="dyn-card-head">
-        <div className="dyn-card-head-icon" style={{ background: meta.soft, color: meta.accent }}>
-          <Bookmark size={14} />
+      {/* Top action row */}
+      <div className="scenario-card-top">
+        <div className="scenario-card-badges">
+          <span
+            className="dyn-badge dyn-badge--act"
+            style={{ background: meta.soft, color: meta.accent, borderColor: meta.border }}
+          >
+            <Bookmark size={11} />
+            <span>{meta.label}</span>
+          </span>
+          <span className="dyn-badge dyn-badge--mode">Practice Scenario</span>
         </div>
-        <span className="dyn-card-eyebrow" style={{ color: meta.accent }}>
-          Scenario
-        </span>
-        <span className="dyn-card-pill" style={{ background: meta.soft, color: meta.accent }}>
-          {meta.label}
-        </span>
 
         <button
           type="button"
-          className="card-action-btn"
+          className="scenario-copy-btn"
           onClick={handleCopy}
-          title="Copy scenario"
-          aria-label="Copy scenario text"
+          title="Copy scenario details"
+          aria-label="Copy scenario"
         >
-          {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
+          {copied ? (
+            <>
+              <Check size={12} className="text-success" />
+              <span className="text-success">Copied</span>
+            </>
+          ) : (
+            <>
+              <Copy size={12} />
+              <span>Copy</span>
+            </>
+          )}
         </button>
       </div>
 
+      {/* Main scenario title */}
       <h3 className="scenario-title">{scenario.title}</h3>
 
+      {/* Contextual badges */}
       <div className="scenario-meta-row">
-        <span className="meta-chip">
-          <Compass size={12} />
-          <span><strong>Setting:</strong> {scenario.context}</span>
-        </span>
-        <span className="meta-chip">
-          <Users size={12} />
-          <span><strong>With:</strong> {scenario.relationship}</span>
-        </span>
-        <span className="meta-chip meta-chip--tone">
-          <Target size={12} />
-          <span>
-            <strong>Tone:</strong>{' '}
-            {scenario.powerDistance === 'high'
-              ? 'Respectful & Formal'
-              : scenario.imposition === 'high'
-              ? 'Polite & Careful'
-              : 'Friendly & Casual'}
+        {settingLabel && (
+          <span className="meta-chip meta-chip--setting">
+            <MapPin size={11} />
+            <span>{settingLabel}</span>
           </span>
+        )}
+        {scenario.relationship && (
+          <span className="meta-chip meta-chip--rel">
+            <Users size={11} />
+            <span>{scenario.relationship}</span>
+          </span>
+        )}
+        <span className="meta-chip meta-chip--tone">
+          <Target size={11} />
+          <span>{toneLabel}</span>
         </span>
       </div>
 
+      {/* Lead context sentence if separate from description */}
+      {isContextSentence && (
+        <div className="scenario-context-callout">
+          <p>{scenario.context}</p>
+        </div>
+      )}
+
+      {/* Description */}
       <p className="scenario-description">{scenario.description}</p>
 
+      {/* Task callout */}
       <div
-        className="scenario-prompt"
+        className="scenario-prompt-box"
         onClick={() => onSelectPrompt?.(scenario.promptQuestion)}
+        role="button"
+        tabIndex={0}
+        title="Click to respond"
       >
-        <span className="scenario-prompt-label">Your task</span>
-        <p>{scenario.promptQuestion}</p>
+        <div className="scenario-prompt-eyebrow">
+          <Sparkles size={12} style={{ color: meta.accent }} />
+          <span>Your Task</span>
+        </div>
+        <p className="scenario-prompt-question">{scenario.promptQuestion}</p>
       </div>
+
+      {/* Integrated Guidance section */}
+      {hasGuidance && (
+        <div className="scenario-guidance-wrapper">
+          <div
+            className="scenario-guidance-toggle"
+            onClick={() => setIsGuidanceOpen(!isGuidanceOpen)}
+            role="button"
+            tabIndex={0}
+          >
+            <div className="guidance-toggle-label">
+              <Lightbulb size={13} className="guidance-bulb-icon" />
+              <span>Tutor Guidance & Useful Phrases</span>
+            </div>
+            <button
+              type="button"
+              className="guidance-chevron-btn"
+              aria-label="Toggle guidance"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsGuidanceOpen(!isGuidanceOpen);
+              }}
+            >
+              {isGuidanceOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            </button>
+          </div>
+
+          {isGuidanceOpen && (
+            <div className="scenario-guidance-content">
+              {payload.teachingIntro &&
+                payload.teachingIntro.length > 25 &&
+                !payload.teachingIntro.toLowerCase().includes('read the situation') && (
+                  <p className="guidance-intro-text">{payload.teachingIntro}</p>
+                )}
+
+              {hasConsiderations && (
+                <div className="guidance-section">
+                  <span className="guidance-section-label">
+                    <Target size={11} /> Recommended Steps:
+                  </span>
+                  <ul className="guidance-list">
+                    {payload.keyConsiderations!.map((c, i) => (
+                      <li key={i}>
+                        <span className="guidance-dot" style={{ background: meta.accent }} />
+                        <span>{c}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {hasPhrases && (
+                <div className="guidance-section">
+                  <span className="guidance-section-label">
+                    <Quote size={11} /> Helpful Model Phrases{' '}
+                    <span className="guidance-subtle-hint">(click to insert)</span>:
+                  </span>
+                  <div className="phrase-chips">
+                    {payload.usefulPhrases!.map((p, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        className="phrase-chip-btn"
+                        onClick={() => onInsertPhrase?.(p)}
+                        title="Click to insert phrase into response"
+                      >
+                        <span>{p}</span>
+                        <Plus size={11} className="phrase-chip-add" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
 
-/* ── Teaching Block ── */
+/* ── Teaching Block (Standalone fallback) ── */
 
 export const TeachingBlock: React.FC<{
   intro?: string;
@@ -150,7 +285,11 @@ export const TeachingBlock: React.FC<{
   onInsertPhrase?: (phrase: string) => void;
 }> = ({ intro, considerations, usefulPhrases, speechAct, onInsertPhrase }) => {
   const meta = ACT_META[speechAct];
-  if (!intro && !considerations?.length && !usefulPhrases?.length) return null;
+  const hasConsiderations = Boolean(considerations && considerations.length > 0);
+  const hasPhrases = Boolean(usefulPhrases && usefulPhrases.length > 0);
+
+  // Clutter prevention: Never render an empty box
+  if (!hasConsiderations && !hasPhrases) return null;
 
   return (
     <div className="dyn-card teaching-card">
@@ -158,21 +297,23 @@ export const TeachingBlock: React.FC<{
         <div className="dyn-card-head-icon teaching-icon">
           <Lightbulb size={14} />
         </div>
-        <span className="dyn-card-eyebrow teaching-eyebrow">Quick Tutor Guidance</span>
+        <span className="dyn-card-eyebrow teaching-eyebrow">Tutor Guidance</span>
         <span className="dyn-card-pill" style={{ background: meta.soft, color: meta.accent }}>
           {meta.label} Tips
         </span>
       </div>
 
-      {intro && <p className="teaching-intro">{intro}</p>}
+      {intro && intro.length > 25 && !intro.toLowerCase().includes('read the situation') && (
+        <p className="teaching-intro">{intro}</p>
+      )}
 
-      {considerations && considerations.length > 0 && (
+      {hasConsiderations && (
         <div className="teaching-section">
           <span className="teaching-section-label">
-            <Target size={12} /> Key steps to include
+            <Target size={11} /> Key steps to include
           </span>
           <ul className="teaching-list">
-            {considerations.map((c, i) => (
+            {considerations!.map((c, i) => (
               <li key={i}>
                 <span className="bullet-dot" style={{ background: meta.accent }} />
                 <span>{c}</span>
@@ -182,13 +323,13 @@ export const TeachingBlock: React.FC<{
         </div>
       )}
 
-      {usefulPhrases && usefulPhrases.length > 0 && (
+      {hasPhrases && (
         <div className="teaching-section">
           <span className="teaching-section-label">
-            <Quote size={12} /> Useful model phrases (click to use)
+            <Quote size={11} /> Useful model phrases (click to use)
           </span>
           <div className="phrase-chips">
-            {usefulPhrases.map((p, i) => (
+            {usefulPhrases!.map((p, i) => (
               <button
                 key={i}
                 type="button"

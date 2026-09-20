@@ -18,13 +18,32 @@ export const SCENARIO_RESPONSE_SCHEMA = {
     scenario: {
       type: 'object',
       properties: {
-        title: { type: 'string' },
-        context: { type: 'string' },
-        relationship: { type: 'string' },
+        title: {
+          type: 'string',
+          description: 'A crisp, catchy title for the situation, e.g. "Borrowing Physics Lecture Notes"',
+        },
+        context: {
+          type: 'string',
+          description:
+            'A concise 1 to 4 word campus location/setting label only (e.g. "College Classroom", "Campus Library", "College Canteen", "Principal\'s Office"). Never write a sentence here.',
+        },
+        relationship: {
+          type: 'string',
+          description:
+            'A concise relationship label (e.g. "Classmate", "Physics Lecturer", "College Senior", "Principal").',
+        },
         powerDistance: { type: 'string', enum: ['low', 'medium', 'high'] },
         imposition: { type: 'string', enum: ['low', 'medium', 'high'] },
-        description: { type: 'string' },
-        promptQuestion: { type: 'string' },
+        description: {
+          type: 'string',
+          description:
+            '2 to 3 concise, clear, and relatable sentences explaining the situation.',
+        },
+        promptQuestion: {
+          type: 'string',
+          description:
+            'A direct 1-sentence prompt asking the student what they would say in English.',
+        },
       },
       required: [
         'title',

@@ -227,9 +227,13 @@ export const ChatHistoryPage: React.FC<ChatHistoryPageProps> = ({ sessions }) =>
                     </span>
                     <p className="history-detail-text">{m.text}</p>
 
-                    {m.scenario?.teachingIntro ||
-                    m.scenario?.keyConsiderations?.length ||
-                    m.scenario?.usefulPhrases?.length ? (
+                    {m.scenario?.scenario && (
+                      <ScenarioCard payload={m.scenario} />
+                    )}
+
+                    {!m.scenario?.scenario &&
+                    (m.scenario?.keyConsiderations?.length ||
+                      m.scenario?.usefulPhrases?.length) ? (
                       <TeachingBlock
                         intro={m.scenario.teachingIntro}
                         considerations={m.scenario.keyConsiderations}
@@ -237,10 +241,6 @@ export const ChatHistoryPage: React.FC<ChatHistoryPageProps> = ({ sessions }) =>
                         speechAct={m.scenario.speechAct}
                       />
                     ) : null}
-
-                    {m.scenario?.scenario && (
-                      <ScenarioCard payload={m.scenario} />
-                    )}
 
                     {m.evaluation && (
                       <EvaluationCard

@@ -314,15 +314,19 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                                 </div>
                               )}
 
-                              {/* Structured scenario */}
+                              {/* Structured scenario with integrated tutor guidance */}
                               {msg.scenario?.scenario && (
-                                <ScenarioCard payload={msg.scenario} />
+                                <ScenarioCard
+                                  payload={msg.scenario}
+                                  onInsertPhrase={handleInsertPhrase}
+                                  onSelectPrompt={() => inputRef.current?.focus()}
+                                />
                               )}
 
-                              {/* Structured teaching content */}
-                              {msg.scenario?.teachingIntro ||
-                              msg.scenario?.keyConsiderations?.length ||
-                              msg.scenario?.usefulPhrases?.length ? (
+                              {/* Standalone teaching content only if no scenario card exists */}
+                              {!msg.scenario?.scenario &&
+                              (msg.scenario?.keyConsiderations?.length ||
+                                msg.scenario?.usefulPhrases?.length) ? (
                                 <TeachingBlock
                                   intro={msg.scenario.teachingIntro}
                                   considerations={msg.scenario.keyConsiderations}
