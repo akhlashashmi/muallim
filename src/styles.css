@@ -173,43 +173,64 @@ body {
   animation: pulse-dot 1.2s infinite;
 }
 
-/* Sidebar Helper Card */
-.sidebar-helper-card {
-  background: #FFF9F3;
-  border: 1.5px dashed #FFD1BC;
-  border-radius: 20px;
-  padding: 16px;
+/* Sidebar Voice Stage */
+.sidebar-voice-stage {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 12px;
   margin-top: auto;
+  background: radial-gradient(circle at 50% 35%, #FFF7EE 0%, #FFFFFF 75%);
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
 }
 
-.helper-mascot-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.sidebar-voice-orb-wrapper {
+  position: relative;
+  width: 110px;
+  height: 110px;
+  display: grid;
+  place-items: center;
 }
 
-.helper-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #FFE8DC;
-  color: var(--primary-dark);
-  font-size: 0.74rem;
-  font-weight: 900;
-  text-transform: uppercase;
+.sidebar-voice-orb-wrapper .voice-orb-circle {
+  width: 96px;
+  height: 96px;
 }
 
-.helper-text {
-  margin: 0;
-  font-size: 0.84rem;
-  font-weight: 700;
-  line-height: 1.45;
+.sidebar-voice-orb-wrapper .voice-orb-circle svg {
+  width: 56px;
+  height: 56px;
+}
+
+.sidebar-voice-orb-wrapper .voice-ripple {
+  inset: -10px;
+  border-width: 3px;
+}
+
+.sidebar-voice-status {
+  text-align: center;
+}
+
+.sidebar-voice-status-text {
+  font-size: 0.78rem;
+  font-weight: 800;
   color: var(--text-secondary);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: #FFF0E8;
+  display: inline-block;
+}
+
+.sidebar-voice-status-text--live {
+  background: #E6F7F5;
+  color: #0D9488;
+}
+
+.sidebar-voice-status-text--connecting {
+  background: #F3E8FF;
+  color: var(--purple);
 }
 
 /* Sidebar Bottom Action: Call Your Teacher */
@@ -1068,7 +1089,7 @@ body {
 
 .live-call-controls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
 
@@ -1802,7 +1823,7 @@ body {
     padding: 18px 14px;
   }
 
-  .sidebar-helper-card {
+  .sidebar-voice-stage {
     display: none;
   }
 }

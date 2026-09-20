@@ -216,6 +216,11 @@ export default function App() {
         isCallActive={isCallActive}
         teacherName={teacherName}
         teacherGender={settings.teacherGender}
+        callStatus={callState.status}
+        muted={callState.muted}
+        activeSpeaker={callState.activeSpeaker}
+        level={callState.level}
+        assistantLevel={callState.assistantLevel}
       />
 
       {/* Main Workspace Area */}

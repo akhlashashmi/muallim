@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Mic, MicOff, PhoneOff, RotateCcw, Volume2, Sparkles, AlertCircle, PhoneCall } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, RotateCcw, Sparkles, AlertCircle } from 'lucide-react';
 import type { CallStatus, TranscriptEntry, TeacherGender } from '../types/api';
-import { TeacherMascot } from './TeacherMascot';
 import { cx } from '../lib/format';
 
 type TalkPanelProps = {
@@ -99,73 +98,6 @@ export const TalkPanel: React.FC<TalkPanelProps> = ({
           <span>{notice}</span>
         </div>
       )}
-
-      {/* Main Orb Centerpiece */}
-      <div className="voice-stage">
-        <div className="voice-orb-wrapper">
-          {/* Ripple rings */}
-          {isLive && (
-            <div
-              className={cx(
-                'voice-ripple',
-                activeSpeaker === 'assistant' && 'voice-ripple--assistant',
-                activeSpeaker === 'user' && 'voice-ripple--user',
-              )}
-              style={{
-                transform: `scale(${1 + Math.min(0.45, effectiveLevel * 0.6)})`,
-                opacity: effectiveLevel > 0.05 ? 0.7 : 0.2,
-              }}
-            />
-          )}
-
-          <div
-            className={cx(
-              'voice-orb-circle',
-              isLive && 'voice-orb-circle--live',
-              isLive && activeSpeaker === 'assistant' && 'voice-orb-circle--assistant',
-              isLive && activeSpeaker === 'user' && 'voice-orb-circle--user',
-              isLive && muted && 'voice-orb-circle--muted',
-              isConnecting && 'voice-orb-circle--connecting',
-            )}
-            style={{
-              transform: `scale(${pulseScale})`,
-            }}
-          >
-            <div className="voice-orb-inner">
-              <TeacherMascot
-                size={88}
-                mood={mascotMood}
-                className="voice-mascot-element"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Cheerful Status Pill */}
-        <div className="voice-status-pill">
-          {activeSpeaker === 'assistant' ? (
-            <span className="status-pill-text status-pill-text--assistant">
-              🌟 {teacherName} is talking!
-            </span>
-          ) : activeSpeaker === 'user' ? (
-            <span className="status-pill-text status-pill-text--user">
-              👂 I'm listening to you!
-            </span>
-          ) : isLive ? (
-            <span className="status-pill-text status-pill-text--live">
-              🎵 I'm listening! Say anything!
-            </span>
-          ) : isConnecting ? (
-            <span className="status-pill-text status-pill-text--connecting">
-              ✨ Ringing {teacherName}...
-            </span>
-          ) : (
-            <span className="status-pill-text status-pill-text--idle">
-              🎤 Press the button below to start talking!
-            </span>
-          )}
-        </div>
-      </div>
 
       {/* Real-time Transcript Subtitles */}
       <div className="transcript-panel">
