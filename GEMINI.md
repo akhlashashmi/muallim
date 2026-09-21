@@ -1,10 +1,10 @@
 # Project Context: AI Speech Acts Learning Chatbot
 
-We are building a web-based AI learning chatbot for 20 Class Intermediate students (College) in Pakistan as part of a research study investigating AI chatbot-based learning for English pragmatics.
+We are building a web-based AI learning chatbot for college students (Intermediate / College level) in Pakistan as part of a research study investigating AI chatbot-based learning for pragmatics speech acts.
 
 ## Core Learning Scope
 
-The chatbot teaches only three Pragmatics speech acts:
+The chatbot teaches specifically three Pragmatics speech acts for the specified target language:
 
 1. Request
 2. Refusal
@@ -25,7 +25,7 @@ Learning Mode teaches students through:
 - Interactive chatbot conversations
 - Context-sensitive explanations of politeness, directness, formality, and appropriateness
 
-The chatbot should act as a patient, supportive language tutor suitable for Class 11 students with varying English proficiency levels.
+The chatbot should act as a patient, supportive language tutor suitable for Pakistani college students with varying language proficiency levels.
 
 ### Assessment Mode
 
@@ -34,7 +34,7 @@ Assessment Mode evaluates the student's ability to use speech acts appropriately
 The expected flow is:
 
 1. Present a scenario.
-2. Ask the student to respond in English.
+2. Ask the student to respond in the specified target language.
 3. Save the student's original response.
 4. Send the scenario, context, student level, and response to the AI evaluation service.
 5. Return structured feedback.
@@ -47,8 +47,8 @@ The system must distinguish grammatical correctness from pragmatic appropriatene
 
 ## Target Users
 
-- 20 Class 11 students in Pakistan
-- Students with different English proficiency levels
+- College students in Pakistan (Intermediate / College level)
+- Students with different proficiency levels
 - Students using desktop computers in a computer lab
 - A researcher/facilitator who supervises sessions and analyzes the collected data
 
@@ -219,7 +219,7 @@ Reviewing an old assessment should be different from starting a new assessment a
 
 - Prioritize educational clarity over decorative complexity.
 - Keep the scope limited to Request, Refusal, and Apology.
-- Make the UI suitable for Class 11 students.
+- Make the UI suitable for college students.
 - Use realistic and understandable scenarios.
 - Keep Learning Mode and Assessment Mode clearly distinguishable.
 - Preserve student responses and research data reliably.
@@ -232,7 +232,7 @@ Reviewing an old assessment should be different from starting a new assessment a
 
 ## Overall Product Goal
 
-Build a polished, intuitive, reliable, and research-oriented AI educational chatbot that teaches English speech acts through adaptive learning and contextual practice. Students should always understand:
+Build a polished, intuitive, reliable, and research-oriented AI educational chatbot that teaches pragmatic speech acts through adaptive learning and contextual practice. Students should always understand:
 
 - Where they are
 - What they are learning

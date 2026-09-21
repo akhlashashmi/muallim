@@ -81,26 +81,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </a>
 
-        {/* New Chat button is rendered ONLY in chat mode, completely hidden in settings */}
+        {/* New Chat button is rendered ONLY in chat mode, smoothly animated */}
         {activeView === 'chat' && (
-          <a
-            href={newChatPath}
-            className="sidebar-new-chat-btn"
-            onClick={(e) => {
-              e.preventDefault();
-              onNewChat();
-              onViewChange('chat');
-            }}
-            title="Start a new conversation"
-          >
-            <Plus size={16} />
-            <span>New Chat</span>
-          </a>
+          <div className="sidebar-new-chat-wrap">
+            <a
+              href={newChatPath}
+              className="sidebar-new-chat-btn"
+              onClick={(e) => {
+                e.preventDefault();
+                onNewChat();
+              }}
+              title="Start a new conversation"
+            >
+              <Plus size={16} />
+              <span>New Chat</span>
+            </a>
+          </div>
         )}
       </div>
 
       {/* ── Dynamic Middle: Settings Navigation OR Chat History ── */}
-      {activeView === 'settings' ? (
+      <div className="sidebar-dynamic-middle" key={activeView}>
+        {activeView === 'settings' ? (
         <div className="sidebar-settings-nav-section">
           <div className="sidebar-chats-header">
             <span className="sidebar-chats-title">Settings Sections</span>
@@ -119,10 +121,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
             >
               <User size={15} />
-              <div className="sidebar-nav-text">
-                <span className="nav-main-title">Student Profile</span>
-                <span className="nav-sub-desc">Identity &amp; adaptive tier</span>
-              </div>
+              <span className="nav-main-title">Student Profile</span>
             </a>
 
             <a
@@ -137,10 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
             >
               <Sparkles size={15} />
-              <div className="sidebar-nav-text">
-                <span className="nav-main-title">AI Pragmatics Engine</span>
-                <span className="nav-sub-desc">API key &amp; eval models</span>
-              </div>
+              <span className="nav-main-title">AI Pragmatics Engine</span>
             </a>
 
             <a
@@ -155,10 +151,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
             >
               <Sliders size={15} />
-              <div className="sidebar-nav-text">
-                <span className="nav-main-title">Preferences &amp; Audio</span>
-                <span className="nav-sub-desc">Voice calling &amp; chimes</span>
-              </div>
+              <span className="nav-main-title">Preferences &amp; Audio</span>
             </a>
 
             <a
@@ -173,10 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
             >
               <Database size={15} />
-              <div className="sidebar-nav-text">
-                <span className="nav-main-title">Research Datasets</span>
-                <span className="nav-sub-desc">SPSS CSV &amp; JSON exports</span>
-              </div>
+              <span className="nav-main-title">Research Datasets</span>
             </a>
 
             <a
@@ -191,18 +181,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
             >
               <ShieldCheck size={15} />
-              <div className="sidebar-nav-text">
-                <span className="nav-main-title">System Diagnostics</span>
-                <span className="nav-sub-desc">Build specs &amp; platform</span>
-              </div>
+              <span className="nav-main-title">System Diagnostics</span>
             </a>
           </div>
         </div>
       ) : (
         <div className="sidebar-chats-section">
           <div className="sidebar-chats-header">
-            {/* Title is strictly 'Chats' per user requirement */}
-            <span className="sidebar-chats-title">Chats</span>
+            <div className="sidebar-chats-header-left">
+              <MessageSquare size={13} className="sidebar-chats-header-icon" />
+              <span className="sidebar-chats-title">Chats</span>
+            </div>
           </div>
 
           <div className="sidebar-chats-list">
@@ -220,14 +209,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     href={sessionPath}
                     className={`sidebar-chat-item ${isActive ? 'sidebar-chat-item--active' : ''}`}
                     onClick={(e) => {
-                      handleLinkClick(e, sessionPath, () => {
-                        onSelectSession(session);
-                        onViewChange('chat');
-                      });
+                      e.preventDefault();
+                      onSelectSession(session);
                     }}
                     title={session.scenarioTitle}
                   >
-                    <MessageCircle size={14} className="sidebar-chat-item-icon" />
                     <span className="sidebar-chat-item-title">
                       {session.scenarioTitle || 'Conversation'}
                     </span>
@@ -269,9 +255,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
       )}
+      </div>
 
-      {/* ── Bottom Dock (Persistent, tile removed) ── */}
-      <div className="sidebar-bottom-dock">
+      {/* ── Bottom Dock (Persistent, smooth transition) ── */}
+      <div className="sidebar-bottom-dock" key={`dock-${activeView}`}>
         {activeView === 'settings' ? (
           <a
             href={currentChatPath}

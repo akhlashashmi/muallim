@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { KeyRound } from 'lucide-react';
 import type {
   ChatMessage,
@@ -43,6 +43,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
 import { ChatPanel } from './components/ChatPanel';
 import { SettingsPage } from './components/SettingsPage';
+import { VoiceBar } from './components/VoiceBar';
 import {
   parsePath,
   getChatPath,
@@ -326,6 +327,7 @@ export default function App() {
         timestamp: nowTime,
         difficultyLevel: studentProfile.difficultyLevel,
         messages: [initialAsstMsg],
+        studentId: studentProfile.studentId || studentProfile.name,
       };
       const updatedHistory = addSessionToHistory(initialSession);
       setHistorySessions(updatedHistory);
@@ -403,16 +405,24 @@ export default function App() {
   const handleSelectSession = (session: HistorySession) => {
     const sessionMode = session.mode || activeMode;
     setActiveMode(sessionMode);
-    setSessionsByMode((prev) => ({
-      ...prev,
-      [sessionMode]: {
-        messages: session.messages,
-        selectedSpeechAct: session.speechAct,
-        activeSessionId: session.id,
-        attemptNumber: 1,
-      },
-    }));
     setActiveView('chat');
+    setSessionsByMode((prev) => {
+      const next = {
+        ...prev,
+        [sessionMode]: {
+          messages: session.messages || [],
+          selectedSpeechAct: session.speechAct || null,
+          activeSessionId: session.id,
+          attemptNumber: 1,
+        },
+      };
+      try {
+        localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
     navigateTo(getChatPath(sessionMode, session.id));
   };
 
@@ -511,6 +521,7 @@ export default function App() {
       mode: activeMode,
       difficulty: studentProfile.difficultyLevel,
       teachingLanguage: settings.teachingLanguage,
+      studentName: studentProfile.name,
       history: messages,
     });
   };
@@ -613,6 +624,7 @@ export default function App() {
           timestamp: nowTime,
           difficultyLevel: studentProfile.difficultyLevel,
           messages: [...current.messages, userMsg, tutorMsg],
+          studentId: studentProfile.studentId || studentProfile.name,
         };
         const updated = addSessionToHistory(updatedSession);
         setHistorySessions(updated);
@@ -689,6 +701,7 @@ export default function App() {
           userMsg,
           evaluatedAsstMsg,
         ],
+        studentId: studentProfile.studentId || studentProfile.name,
       };
       const updated = addSessionToHistory(newSession);
       setHistorySessions(updated);
@@ -766,6 +779,11 @@ export default function App() {
     navigateTo(getNewChatPath(), true);
   };
 
+  const handleUpdateDifficulty = (level: DifficultyLevel) => {
+    updateStudentDifficulty(level);
+    setStudentProfile((prev) => ({ ...prev, difficultyLevel: level }));
+  };
+
   if (!studentProfile.isAuthenticated) {
     return (
       <LoginScreen
@@ -777,13 +795,22 @@ export default function App() {
     );
   }
 
+  const userSessions = useMemo(() => {
+    const activeUser = (studentProfile.studentId || studentProfile.name || '').trim().toLowerCase();
+    if (!activeUser) return historySessions;
+    return historySessions.filter((s) => {
+      if (!s.studentId) return true;
+      return s.studentId.trim().toLowerCase() === activeUser;
+    });
+  }, [historySessions, studentProfile]);
+
   return (
     <div className="app-root">
       <Sidebar
         activeView={activeView}
         onViewChange={handleViewChange}
         onNewChat={handleNewChat}
-        sessions={historySessions}
+        sessions={userSessions}
         activeMode={activeMode}
         activeSessionId={activeSessionId}
         onSelectSession={handleSelectSession}
@@ -823,6 +850,7 @@ export default function App() {
             chatModel={settings.chatModel}
             liveModel={settings.liveModel}
             teachingLanguage={settings.teachingLanguage}
+            isCallActive={isCallActive}
             onLogout={handleLogout}
             onUpdateSettings={handleUpdateSettings}
           />
@@ -833,21 +861,42 @@ export default function App() {
             speechAct={selectedSpeechAct}
             onSelectSpeechAct={handleStartSpeechAct}
             difficultyLevel={studentProfile.difficultyLevel}
+            onUpdateDifficultyLevel={handleUpdateDifficulty}
+            teachingLanguage={settings.teachingLanguage}
             messages={messages}
             onSendMessage={handleSendMessage}
             isSending={isSending}
             instructorName={teacherName}
+            studentName={studentProfile.name}
             callStatus={callState.status}
             isCallActive={isCallActive}
             isMuted={callState.muted}
             callLevel={callState.level}
             assistantLevel={callState.assistantLevel}
             activeSpeaker={callState.activeSpeaker}
+            callDuration={callState.duration}
             onStartCall={handleStartCall}
             onEndCall={endCall}
             onToggleMute={toggleMute}
             onNextScenario={messages.length > 0 ? handleNextScenario : undefined}
           />
+        )}
+
+        {/* Persistent Floating Voice Bar across Conversation & Settings (never shifts position or unmounts) */}
+        {isCallActive && (
+          <div className="global-floating-voice-bar">
+            <VoiceBar
+              callStatus={callState.status}
+              isMuted={callState.muted}
+              callLevel={callState.level}
+              assistantLevel={callState.assistantLevel}
+              activeSpeaker={callState.activeSpeaker}
+              instructorName={teacherName}
+              duration={callState.duration}
+              onToggleMute={toggleMute}
+              onEndCall={endCall}
+            />
+          </div>
         )}
       </div>
     </div>

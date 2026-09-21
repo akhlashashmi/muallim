@@ -133,6 +133,7 @@ export type HistorySession = {
   maxScore?: number;
   difficultyLevel?: DifficultyLevel;
   messages: ChatMessage[];
+  studentId?: string;
 };
 
 export type StudentProfile = {
@@ -171,4 +172,5 @@ export type LiveStartOptions = {
   difficulty?: DifficultyLevel;
   teachingLanguage?: TeachingLanguage;
   history?: ChatMessage[];
+  studentName?: string;
 };

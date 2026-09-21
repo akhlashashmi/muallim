@@ -6,7 +6,6 @@ import {
   MicOff,
   PhoneCall,
   PhoneOff,
-  Bot,
   Sparkles,
   BookOpen,
   ClipboardCheck,
@@ -30,20 +29,24 @@ type ChatPanelProps = {
   speechAct?: SpeechAct | null;
   onSelectSpeechAct: (act: SpeechAct) => void;
   difficultyLevel: DifficultyLevel;
+  onUpdateDifficultyLevel?: (level: DifficultyLevel) => void;
   messages: ChatMessage[];
   onSendMessage: (text: string) => Promise<void>;
   isSending: boolean;
   instructorName: string;
+  studentName?: string;
   callStatus: CallStatus;
   isCallActive: boolean;
   isMuted: boolean;
   callLevel: number;
   assistantLevel: number;
   activeSpeaker: 'user' | 'assistant' | 'idle';
+  callDuration?: number;
   onStartCall: () => Promise<void>;
   onEndCall: () => Promise<void>;
   onToggleMute: () => void;
   onNextScenario?: () => void;
+  teachingLanguage?: 'english' | 'urdu';
 };
 
 const SPEECH_ACT_OPTIONS: Array<{
@@ -54,31 +57,31 @@ const SPEECH_ACT_OPTIONS: Array<{
   soft: string;
   icon: React.ReactNode;
 }> = [
-  {
-    act: 'request',
-    label: 'Request',
-    promptExample: 'Ask a professor for clarification or a classmate for notes politely',
-    accent: '#059669',
-    soft: '#ecfdf5',
-    icon: <BookOpen size={18} />,
-  },
-  {
-    act: 'refusal',
-    label: 'Refusal',
-    promptExample: 'Decline an invitation or unfeasible favor without damaging the bond',
-    accent: '#d97706',
-    soft: '#fffbeb',
-    icon: <Sparkles size={18} />,
-  },
-  {
-    act: 'apology',
-    label: 'Apology',
-    promptExample: 'Express genuine regret and offer redress for being late or making an error',
-    accent: '#e11d48',
-    soft: '#fef2f2',
-    icon: <ClipboardCheck size={18} />,
-  },
-];
+    {
+      act: 'request',
+      label: 'Request',
+      promptExample: 'Ask a professor for clarification or a classmate for notes politely',
+      accent: '#059669',
+      soft: '#ecfdf5',
+      icon: <BookOpen size={18} />,
+    },
+    {
+      act: 'refusal',
+      label: 'Refusal',
+      promptExample: 'Decline an invitation or unfeasible favor without damaging the bond',
+      accent: '#d97706',
+      soft: '#fffbeb',
+      icon: <Sparkles size={18} />,
+    },
+    {
+      act: 'apology',
+      label: 'Apology',
+      promptExample: 'Express genuine regret and offer redress for being late or making an error',
+      accent: '#e11d48',
+      soft: '#fef2f2',
+      icon: <ClipboardCheck size={18} />,
+    },
+  ];
 
 export const ChatPanel: React.FC<ChatPanelProps> = ({
   mode,
@@ -86,26 +89,29 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   speechAct,
   onSelectSpeechAct,
   difficultyLevel,
+  onUpdateDifficultyLevel,
+  teachingLanguage = 'english',
   messages,
   onSendMessage,
   isSending,
   instructorName,
+  studentName,
   callStatus,
   isCallActive,
   isMuted,
   callLevel,
   assistantLevel,
   activeSpeaker,
+  callDuration = 0,
   onStartCall,
   onEndCall,
   onToggleMute,
   onNextScenario,
 }) => {
   const [draft, setDraft] = useState('');
-  const [callDuration, setCallDuration] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -116,32 +122,33 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     }
   }, [messages.length, isCallActive, isSending]);
 
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-    if (callStatus === 'live') {
-      setCallDuration(0);
-      interval = setInterval(() => setCallDuration((p) => p + 1), 1000);
-    } else {
-      setCallDuration(0);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [callStatus]);
+  const adjustTextareaHeight = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const newHeight = Math.min(Math.max(el.scrollHeight, 24), 160);
+    el.style.height = `${newHeight}px`;
+  };
 
-  const formatTimer = (s: number) =>
-    `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setDraft(e.target.value);
+    adjustTextareaHeight();
+  };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = draft.trim();
     if (!text || isSending) return;
     setDraft('');
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
     await onSendMessage(text);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Only send on Ctrl+Enter or Cmd+Enter; plain Enter creates a new line
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       handleSubmit();
     }
@@ -158,7 +165,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       const clean = prev.trim();
       return clean ? `${clean} ${phrase}` : phrase;
     });
-    inputRef.current?.focus();
+    setTimeout(() => {
+      adjustTextareaHeight();
+      textareaRef.current?.focus();
+    }, 0);
   };
 
   const activeLevel = Math.max(callLevel, assistantLevel);
@@ -173,8 +183,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 
   return (
     <section className="chat-panel-root" aria-label="ChatGPT-style Pragmatics Workspace">
-      {/* ── Top Header ── */}
+      {/* ── Top Header (Centered Mode Switcher) ── */}
       <header className="chatgpt-header">
+        <div className="chatgpt-header-side chatgpt-header-side--left" />
+
         <div className="chatgpt-mode-tabs" role="tablist">
           <button
             type="button"
@@ -183,8 +195,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             className={`chatgpt-mode-tab ${mode === 'learning' ? 'chatgpt-mode-tab--active' : ''}`}
             onClick={() => onModeChange('learning')}
           >
-            <BookOpen size={14} />
-            <span>Learning Mode</span>
+            Learning
           </button>
           <button
             type="button"
@@ -193,22 +204,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             className={`chatgpt-mode-tab ${mode === 'assessment' ? 'chatgpt-mode-tab--active' : ''}`}
             onClick={() => onModeChange('assessment')}
           >
-            <ClipboardCheck size={14} />
-            <span>Assessment Mode</span>
+            Assessment
           </button>
         </div>
 
-        <div className="chatgpt-header-meta">
-          <span className="chatgpt-difficulty-badge">
-            Tier: <strong>{difficultyLevel}</strong>
-          </span>
-          {isCallActive && (
-            <span className="chatgpt-voice-pill">
-              <span className="voice-pulse-dot" />
-              Voice Session
-            </span>
-          )}
-        </div>
+        <div className="chatgpt-header-side chatgpt-header-side--right" />
       </header>
 
       {/* ── Main Conversation Body ── */}
@@ -228,8 +228,51 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 <p className="chatgpt-empty-desc">
                   {mode === 'learning'
                     ? 'Explore contextual nuances of politeness, formality, and directness in Pakistani college scenarios.'
-                    : 'Receive an authentic realistic scenario, formulate your response in English, and get immediate structured feedback.'}
+                    : `Receive an authentic realistic scenario, formulate your response in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'}, and get immediate structured feedback.`}
                 </p>
+              </div>
+
+              {/* ── High-discovery Voice Practice Banner ── */}
+              <div
+                className="chatgpt-voice-cta-banner"
+                onClick={onStartCall}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onStartCall();
+                  }
+                }}
+                title="Start instant live voice session with AI tutor"
+              >
+                <div className="voice-cta-icon-wrap">
+                  <PhoneCall size={20} className="voice-cta-phone-icon" />
+                  <span className="voice-cta-pulse-ring" />
+                </div>
+                <div className="voice-cta-text-content">
+                  <div className="voice-cta-title-line">
+                    <span className="voice-cta-title">Live Spoken Voice Practice</span>
+                    <span className="voice-cta-live-pill">
+                      <span className="voice-cta-live-dot" />
+                      Live Audio
+                    </span>
+                  </div>
+                  <p className="voice-cta-subtext">
+                    Practice speech acts naturally with real-time vocal feedback from your AI instructor.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="voice-cta-start-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStartCall();
+                  }}
+                >
+                  <PhoneCall size={14} />
+                  <span>Start Voice Call</span>
+                </button>
               </div>
 
               <div className="chatgpt-prompt-cards-grid">
@@ -256,20 +299,30 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             <div className="chatgpt-message-stream">
               {messages.map((msg) => {
                 const isUser = msg.role === 'user';
+                const senderName = isUser
+                  ? studentName || 'You'
+                  : instructorName || 'AI Pragmatics Tutor';
+
                 return (
                   <div
                     key={msg.id}
                     className={`chatgpt-message-row ${isUser ? 'chatgpt-row--user' : 'chatgpt-row--assistant'}`}
                   >
                     {isUser ? (
-                      <div className="chatgpt-user-bubble">
-                        <p className="user-text-content">{msg.text}</p>
-                        {msg.timestamp && <span className="bubble-time">{msg.timestamp}</span>}
+                      <div className="chatgpt-user-column">
+                        <div className="chat-message-meta-row chat-message-meta-row--user">
+                          <span className="chat-message-sender-name">{senderName}</span>
+                          {msg.timestamp && <span className="chat-message-timestamp">{msg.timestamp}</span>}
+                        </div>
+                        <div className="chatgpt-user-bubble">
+                          <p className="user-text-content">{msg.text}</p>
+                        </div>
                       </div>
                     ) : (
                       <div className="chatgpt-assistant-block">
-                        <div className="assistant-avatar-badge">
-                          <Bot size={15} />
+                        <div className="chat-message-meta-row">
+                          <span className="chat-message-sender-name">{senderName}</span>
+                          {msg.timestamp && <span className="chat-message-timestamp">{msg.timestamp}</span>}
                         </div>
 
                         <div className="assistant-content-column">
@@ -319,14 +372,14 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                                 <ScenarioCard
                                   payload={msg.scenario}
                                   onInsertPhrase={handleInsertPhrase}
-                                  onSelectPrompt={() => inputRef.current?.focus()}
+                                  onSelectPrompt={() => textareaRef.current?.focus()}
                                 />
                               )}
 
                               {/* Standalone teaching content only if no scenario card exists */}
                               {!msg.scenario?.scenario &&
-                              (msg.scenario?.keyConsiderations?.length ||
-                                msg.scenario?.usefulPhrases?.length) ? (
+                                (msg.scenario?.keyConsiderations?.length ||
+                                  msg.scenario?.usefulPhrases?.length) ? (
                                 <TeachingBlock
                                   intro={msg.scenario.teachingIntro}
                                   considerations={msg.scenario.keyConsiderations}
@@ -344,25 +397,22 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                                 />
                               )}
 
-                              {/* Action row beneath assistant */}
+                              {/* Action row beneath assistant: only copy icon */}
                               <div className="assistant-action-row">
                                 {msg.text && (
                                   <button
                                     type="button"
                                     className="chatgpt-action-btn"
                                     onClick={() => handleCopyMessage(msg.id, msg.text)}
-                                    title="Copy response"
+                                    title={copiedId === msg.id ? 'Copied to clipboard' : 'Copy message'}
+                                    aria-label="Copy message"
                                   >
                                     {copiedId === msg.id ? (
-                                      <Check size={13} className="text-success" />
+                                      <Check size={14} className="text-success" />
                                     ) : (
-                                      <Copy size={13} />
+                                      <Copy size={14} />
                                     )}
-                                    <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
                                   </button>
-                                )}
-                                {msg.timestamp && (
-                                  <span className="assistant-time-tag">{msg.timestamp}</span>
                                 )}
                               </div>
                             </>
@@ -380,128 +430,78 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 
       {/* ── Bottom Floating Composer & Floating Actions ── */}
       <footer className="chatgpt-composer-wrapper">
-        {/* Floating Next Scenario Chip */}
+        {/* Floating Next Scenario Chip (Clean Standalone Pill, Zero Background Bar) */}
         {messages.length > 0 && onNextScenario && awaitingResponse && !isCallActive && (
           <div className="chatgpt-next-scenario-bar">
-            <button type="button" className="chatgpt-next-scenario-btn" onClick={onNextScenario}>
+            <button
+              type="button"
+              className="chatgpt-next-scenario-btn"
+              onClick={onNextScenario}
+              title="Try another scenario"
+            >
               <RotateCcw size={12} />
-              <span>Generate another scenario</span>
-              <span className="scenario-tier-pill">{difficultyLevel}</span>
+              <span>Try another scenario</span>
             </button>
           </div>
         )}
 
-        {isCallActive ? (
-          <div className="chatgpt-voice-bar" role="region" aria-label="Audio Conversation">
-            <button
-              type="button"
-              className={`voice-circle-btn ${isMuted ? 'voice-circle-btn--muted' : ''}`}
-              onClick={onToggleMute}
-              disabled={callStatus === 'connecting'}
-              aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-              title={callStatus === 'connecting' ? 'Connecting audio...' : isMuted ? 'Unmute' : 'Mute'}
-            >
-              {isMuted ? <MicOff size={16} /> : <Mic size={16} />}
-            </button>
+        {/* Text field and controls with opaque background when call is not active */}
+        {!isCallActive && (
+          <div className="chatgpt-input-dock">
+            <form className="chatgpt-composer-box" onSubmit={handleSubmit}>
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                className="chatgpt-composer-textarea"
+                placeholder={
+                  messages.length === 0
+                    ? 'Pick a speech act above to begin practice…'
+                    : `Reply in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'} with appropriate pragmatic register…`
+                }
+                value={draft}
+                onChange={handleTextareaChange}
+                onKeyDown={handleKeyDown}
+                disabled={isSending || messages.length === 0}
+                maxLength={1500}
+                aria-label="Your response"
+              />
 
-            <div className="voice-middle-zone">
-              <div
-                className={`voice-waveform-display ${
-                  callStatus === 'connecting' ? 'voice-waveform-display--connecting' : ''
-                }`}
-                aria-hidden="true"
-              >
-                {[0.4, 0.7, 1, 0.6, 0.9, 0.5, 0.8, 0.45].map((f, i) => {
-                  const h =
-                    callStatus === 'connecting'
-                      ? 4
-                      : isMuted
-                      ? 4
-                      : Math.max(4, Math.min(22, 5 + activeLevel * 24 * f));
-                  return <span key={i} className="voice-bar-line" style={{ height: `${h}px` }} />;
-                })}
+              <div className="chatgpt-composer-actions">
+                <button
+                  type="button"
+                  className="composer-call-btn"
+                  onClick={onStartCall}
+                  title="Start live voice practice session"
+                  aria-label="Start live voice practice session"
+                  disabled={callStatus === 'connecting'}
+                >
+                  {callStatus === 'connecting' ? (
+                    <>
+                      <Loader2 size={15} className="spin text-brand" />
+                      <span className="composer-call-btn-text">Connecting…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="composer-call-live-dot" />
+                      <PhoneCall size={15} className="composer-call-icon" />
+                      <span className="composer-call-btn-text">Voice Call</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="submit"
+                  className={`composer-send-btn ${draft.trim() && !isSending ? 'composer-send-btn--active' : ''}`}
+                  disabled={!draft.trim() || isSending}
+                  aria-label="Send message"
+                  title="Send message (or press Ctrl+Enter)"
+                >
+                  {isSending ? <Loader2 size={15} className="spin" /> : <ArrowUp size={16} />}
+                </button>
               </div>
-
-              {callStatus === 'live' ? (
-                <span className="voice-timer-display font-mono">{formatTimer(callDuration)}</span>
-              ) : (
-                <div className="voice-connecting-pill">
-                  <span className="voice-pulse-dot" />
-                  <span>Connecting...</span>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              className="voice-circle-btn voice-circle-btn--hangup"
-              onClick={onEndCall}
-              aria-label={callStatus === 'connecting' ? 'Cancel calling' : 'End conversation'}
-              title={callStatus === 'connecting' ? 'Cancel calling' : 'End conversation'}
-            >
-              <PhoneOff size={16} />
-            </button>
-
-            <span className="voice-status-caption">
-              {callStatus === 'connecting'
-                ? `Calling ${instructorName}…`
-                : activeSpeaker === 'assistant'
-                ? `${instructorName} is speaking…`
-                : activeSpeaker === 'user'
-                ? 'Listening to you…'
-                : 'Live audio session active'}
-            </span>
+            </form>
           </div>
-        ) : (
-          <form className="chatgpt-composer-box" onSubmit={handleSubmit}>
-            <input
-              ref={inputRef}
-              type="text"
-              className="chatgpt-composer-input"
-              placeholder={
-                messages.length === 0
-                  ? 'Pick a speech act above to begin practice…'
-                  : 'Reply in English with appropriate pragmatic register…'
-              }
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={isSending || messages.length === 0}
-              maxLength={1200}
-              aria-label="Your response"
-            />
-
-            <div className="chatgpt-composer-actions">
-              <button
-                type="button"
-                className="composer-icon-btn"
-                onClick={onStartCall}
-                title="Start Voice Session"
-                aria-label="Start Voice Session"
-                disabled={callStatus === 'connecting' || messages.length === 0}
-              >
-                {callStatus === 'connecting' ? (
-                  <Loader2 size={17} className="spin text-brand" />
-                ) : (
-                  <PhoneCall size={17} />
-                )}
-              </button>
-
-              <button
-                type="submit"
-                className={`composer-send-btn ${draft.trim() && !isSending ? 'composer-send-btn--active' : ''}`}
-                disabled={!draft.trim() || isSending}
-                aria-label="Send message"
-              >
-                {isSending ? <Loader2 size={15} className="spin" /> : <ArrowUp size={16} />}
-              </button>
-            </div>
-          </form>
         )}
-
-        <div className="chatgpt-disclaimer">
-          Speak &amp; Learn Class 11 Pragmatics AI · Intermediate English Research Study
-        </div>
       </footer>
     </section>
   );

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MessageSquare, User, Lock, ArrowRight, Sparkles } from 'lucide-react';
+import { Sparkles, User, ArrowRight, Loader2 } from 'lucide-react';
 import { studentLogin } from '../lib/student-identity';
 import type { StudentProfile } from '../types/api';
 
@@ -8,131 +8,81 @@ type LoginScreenProps = {
 };
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
-  const [studentId, setStudentId] = useState('001');
-  const [password, setPassword] = useState('••••••••');
-  const [name, setName] = useState('Ayesha Student');
+  const [username, setUsername] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUsername = username.trim();
+
+    if (!cleanUsername) {
+      setError('Please enter your username to continue.');
+      return;
+    }
+
+    setError(null);
     setIsLoading(true);
     setTimeout(() => {
-      const profile = studentLogin(studentId || '001', password, name);
+      const profile = studentLogin(cleanUsername, undefined, cleanUsername);
       setIsLoading(false);
       onLoginSuccess(profile);
-    }, 300);
+    }, 180);
   };
 
   return (
-    <div className="login-page-container">
-      {/* Background ambient glow */}
-      <div className="login-bg-glow" />
+    <div className="welcome-screen-container">
+      <div className="welcome-screen-ambient" />
 
-      {/* Center Lockup */}
-      <div className="login-card-wrapper">
-        {/* Brand Header */}
-        <div className="login-brand-header">
-          <div className="login-brand-icon-pod">
-            <div className="login-brand-icon-inner">
-              <MessageSquare size={32} className="login-speech-icon" />
-              <Sparkles size={14} className="login-sparkle-dot" />
-            </div>
+      <div className="welcome-card-wrapper">
+        {/* Brand Emblem & Header */}
+        <div className="welcome-brand-header">
+          <div className="welcome-icon-pod">
+            <Sparkles size={24} className="welcome-icon" />
           </div>
 
-          <h1 className="login-brand-title">Speak &amp; Learn</h1>
-          <p className="login-brand-subtitle">AI-Powered English Pragmatics</p>
-          <p className="login-brand-desc">
-            Master the speech acts of Request, Refusal, and Apology through interactive AI conversations.
-          </p>
+          <h1 className="welcome-title">Speak &amp; Learn</h1>
+          <p className="welcome-subtitle">AI Pragmatics Learning Workspace</p>
         </div>
 
-        {/* Form Card */}
-        <div className="login-form-card">
-          <h2 className="login-form-title">Student Login</h2>
-
-          <form onSubmit={handleSubmit} className="login-form">
-            <div className="login-field-group">
-              <label className="login-field-label" htmlFor="student-id-input">
-                Student ID
+        {/* Username Entry Form */}
+        <div className="welcome-form-card">
+          <form onSubmit={handleSubmit} className="welcome-form">
+            <div className="welcome-field-group">
+              <label className="welcome-field-label" htmlFor="student-username-input">
+                Username
               </label>
-              <div className="login-input-wrap">
-                <User size={17} className="login-input-icon" />
+              <div className="welcome-input-wrap">
+                <User size={18} className="welcome-input-icon" />
                 <input
-                  id="student-id-input"
+                  id="student-username-input"
                   type="text"
-                  className="login-input"
-                  placeholder="Enter Student ID (e.g. 001 to 020)"
-                  value={studentId}
+                  className="welcome-input"
+                  placeholder="Enter your name or ID"
+                  value={username}
                   onChange={(e) => {
-                    setStudentId(e.target.value);
-                    if (e.target.value !== '001') {
-                      setName(`Student ${e.target.value}`);
-                    } else {
-                      setName('Ayesha Student');
-                    }
+                    setUsername(e.target.value);
+                    if (error) setError(null);
                   }}
+                  autoFocus
+                  autoComplete="username"
                   required
                 />
               </div>
+              {error && <p className="welcome-field-error">{error}</p>}
             </div>
 
-            <div className="login-field-group">
-              <label className="login-field-label" htmlFor="student-pass-input">
-                Password
-              </label>
-              <div className="login-input-wrap">
-                <Lock size={17} className="login-input-icon" />
-                <input
-                  id="student-pass-input"
-                  type="password"
-                  className="login-input"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-
-            <button type="submit" className="login-submit-btn" disabled={isLoading}>
-              <span>{isLoading ? 'Signing In...' : 'Sign In'}</span>
-              {!isLoading && <ArrowRight size={17} />}
-              {isLoading && <Loader size={17} />}
+            <button type="submit" className="welcome-submit-btn" disabled={isLoading || !username.trim()}>
+              <span>{isLoading ? 'Opening Workspace…' : 'Continue'}</span>
+              {isLoading ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />}
             </button>
           </form>
 
-          <div className="login-card-footer">
-            <span>Better Communication • Brighter Future</span>
+          <div className="welcome-card-note">
+            Your conversations and learning progress are automatically organized by this username.
           </div>
-        </div>
-
-        {/* Decorative silhouette */}
-        <div className="login-silhouette-accent" aria-hidden="true">
-          <svg viewBox="0 0 800 120" preserveAspectRatio="none" className="login-skyline-svg">
-            <path
-              d="M0,120 L0,85 L40,85 L40,55 L70,55 L70,85 L120,85 L140,40 L160,85 L220,85 L220,60 L240,60 L240,25 L250,25 L250,60 L280,60 L300,85 L380,85 L390,45 L410,20 L430,45 L440,85 L520,85 L520,65 L560,65 L560,85 L620,85 L640,40 L660,85 L720,85 L720,55 L750,55 L750,85 L800,85 L800,120 Z"
-              fill="rgba(255, 255, 255, 0.03)"
-            />
-          </svg>
         </div>
       </div>
     </div>
   );
 };
-
-// Simple loader component for the button
-const Loader: React.FC<{ size: number }> = ({ size }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="spinning"
-  >
-    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-  </svg>
-);

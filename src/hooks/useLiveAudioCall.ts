@@ -35,6 +35,7 @@ type LiveAudioState = {
   level: number;
   assistantLevel: number;
   activeSpeaker: 'user' | 'assistant' | 'idle';
+  duration: number;
 };
 
 const initialState: LiveAudioState = {
@@ -46,6 +47,7 @@ const initialState: LiveAudioState = {
   level: 0,
   assistantLevel: 0,
   activeSpeaker: 'idle',
+  duration: 0,
 };
 
 function assertAudioSupport(): void {
@@ -84,6 +86,15 @@ export function useLiveAudioCall() {
   const lastLevelUpdateRef = useRef(0);
   const currentLevelsRef = useRef<{ user: number; assistant: number }>({ user: 0, assistant: 0 });
   const lastAssistantAudioTimeRef = useRef(0);
+  const liveStartTimeRef = useRef<number>(0);
+  const durationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopDurationTimer = useCallback(() => {
+    if (durationIntervalRef.current) {
+      clearInterval(durationIntervalRef.current);
+      durationIntervalRef.current = null;
+    }
+  }, []);
 
   const clearPlaybackQueue = useCallback(() => {
     graphRef.current?.playbackNode.port.postMessage({ type: 'clear' });
@@ -109,13 +120,14 @@ export function useLiveAudioCall() {
   }, []);
 
   const cleanup = useCallback(async () => {
+    stopDurationTimer();
     if (clientRef.current) {
       clientRef.current.close();
       clientRef.current = null;
     }
     await stopAudioGraph();
     currentLevelsRef.current = { user: 0, assistant: 0 };
-  }, [stopAudioGraph]);
+  }, [stopAudioGraph, stopDurationTimer]);
 
   const updateAudioLevels = useCallback((userDelta?: number, assistantDelta?: number) => {
     if (userDelta !== undefined) currentLevelsRef.current.user = userDelta;
@@ -218,6 +230,7 @@ export function useLiveAudioCall() {
       await cleanup();
       stoppingRef.current = false;
       mutedRef.current = false;
+      liveStartTimeRef.current = 0;
 
       // Start realistic calling ring tone
       startRingingTone();
@@ -226,6 +239,7 @@ export function useLiveAudioCall() {
         ...initialState,
         status: 'connecting',
         notice: null,
+        duration: 0,
       });
 
       try {
@@ -246,12 +260,20 @@ export function useLiveAudioCall() {
           speechAct: options.speechAct,
           mode: options.mode,
           difficulty: options.difficulty,
+          teachingLanguage: options.teachingLanguage,
+          studentName: options.studentName,
           history: options.history,
           callbacks: {
             onReady: () => {
               stopRingingTone();
               playCallStartTone();
-              setState((c) => ({ ...c, status: 'live', error: null, notice: null }));
+              stopDurationTimer();
+              liveStartTimeRef.current = Date.now();
+              durationIntervalRef.current = setInterval(() => {
+                const elapsed = Math.max(0, Math.floor((Date.now() - liveStartTimeRef.current) / 1000));
+                setState((c) => (c.duration === elapsed ? c : { ...c, duration: elapsed }));
+              }, 1000);
+              setState((c) => ({ ...c, status: 'live', error: null, notice: null, duration: 0 }));
             },
             onAudioData: (buffer) => {
               lastAssistantAudioTimeRef.current = Date.now();
@@ -301,11 +323,13 @@ export function useLiveAudioCall() {
               setState((c) => ({ ...c, activeSpeaker: 'idle' }));
             },
             onError: () => {
+              stopDurationTimer();
               stopRingingTone();
               playCallErrorTone();
               setState((c) => ({ ...c, status: 'ended', error: null }));
             },
             onClose: () => {
+              stopDurationTimer();
               stopRingingTone();
               if (!stoppingRef.current) {
                 playCallEndTone();
@@ -344,6 +368,7 @@ export function useLiveAudioCall() {
 
         await client.connect();
       } catch {
+        stopDurationTimer();
         stopRingingTone();
         playCallErrorTone();
         stoppingRef.current = true;
@@ -355,11 +380,12 @@ export function useLiveAudioCall() {
         }));
       }
     },
-    [cleanup, clearPlaybackQueue, prepareAudioGraph, updateAudioLevels]
+    [cleanup, clearPlaybackQueue, prepareAudioGraph, stopDurationTimer, updateAudioLevels]
   );
 
   const endCall = useCallback(async () => {
     stoppingRef.current = true;
+    stopDurationTimer();
     stopRingingTone();
     playCallEndTone();
     setState((c) => ({ ...c, status: 'ending', notice: null }));
@@ -373,14 +399,15 @@ export function useLiveAudioCall() {
       activeSpeaker: 'idle',
       notice: null,
     }));
-  }, [cleanup]);
+  }, [cleanup, stopDurationTimer]);
 
   const resetCall = useCallback(async () => {
     stoppingRef.current = true;
+    stopDurationTimer();
     stopRingingTone();
     await cleanup();
-    setState({ ...initialState, status: 'idle' });
-  }, [cleanup]);
+    setState({ ...initialState, status: 'idle', duration: 0 });
+  }, [cleanup, stopDurationTimer]);
 
   const toggleMute = useCallback(() => {
     mutedRef.current = !mutedRef.current;
@@ -400,9 +427,10 @@ export function useLiveAudioCall() {
   useEffect(() => {
     return () => {
       stoppingRef.current = true;
+      stopDurationTimer();
       void cleanup();
     };
-  }, [cleanup]);
+  }, [cleanup, stopDurationTimer]);
 
   return {
     state,

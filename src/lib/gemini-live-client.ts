@@ -58,6 +58,7 @@ export interface LiveConnectOptions {
   mode?: 'learning' | 'assessment';
   difficulty?: DifficultyLevel;
   teachingLanguage?: 'english' | 'urdu';
+  studentName?: string;
   history?: ChatMessage[];
   callbacks: GeminiLiveCallbacks;
 }
@@ -155,7 +156,8 @@ export class GeminiLiveClient {
           this.options.mode || 'learning',
           this.options.difficulty || 'intermediate',
           this.options.teachingLanguage || 'english',
-          this.options.history
+          this.options.history,
+          this.options.studentName || 'Student'
         );
 
         const rawModel = (this.options.liveModel?.trim() || resolveLiveModel()).trim();

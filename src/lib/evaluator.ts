@@ -86,7 +86,7 @@ export function parseScenarioResponse(
       powerDistance: pd === 'low' || pd === 'medium' || pd === 'high' ? pd : 'medium',
       imposition: imp === 'low' || imp === 'medium' || imp === 'high' ? imp : 'medium',
       description: asString(scenarioRaw.description, 800) || 'A scenario is being prepared.',
-      promptQuestion: asString(scenarioRaw.promptQuestion, 300) || 'How would you respond in English?',
+      promptQuestion: asString(scenarioRaw.promptQuestion, 300) || 'How would you formulate your polite response?',
     },
     teachingIntro: asString(obj.teachingIntro, 1200) || undefined,
     keyConsiderations: asStringArray(obj.keyConsiderations, 6),
@@ -183,7 +183,7 @@ export function isQuestionOrHelpQuery(text: string): boolean {
 export function buildHelpGuidance(act: SpeechAct): string {
   switch (act) {
     case 'apology':
-      return `In this scenario, your goal is to formulate a sincere and polite **APOLOGY** in English.
+      return `In this scenario, your goal is to formulate a sincere and polite **APOLOGY**.
 
 ### Key Steps for a Polite Apology:
 1. **Acknowledge and express regret**: Offer a direct, sincere apology.
@@ -195,7 +195,7 @@ export function buildHelpGuidance(act: SpeechAct): string {
 
 Why don't you give it a try? Write your response in the chat below!`;
     case 'request':
-      return `In this scenario, your goal is to make a polite and clear **REQUEST** in English.
+      return `In this scenario, your goal is to make a polite and clear **REQUEST**.
 
 ### Key Steps for a Polite Request:
 1. **Polite attention-getter**: Open politely calibrated to the relationship (e.g., *"Excuse me professor..."*).
@@ -207,7 +207,7 @@ Why don't you give it a try? Write your response in the chat below!`;
 
 Why don't you give it a try? Write your response in the chat below!`;
     case 'refusal':
-      return `In this scenario, your goal is to politely decline or make a **REFUSAL** in English while maintaining a positive relationship.
+      return `In this scenario, your goal is to politely decline or make a **REFUSAL** while maintaining a positive relationship.
 
 ### Key Steps for a Polite Refusal:
 1. **Appreciation or regret**: Acknowledge the offer or invitation warmly (e.g., *"Thanks so much for thinking of me, but..."*).
@@ -295,7 +295,7 @@ function buildFallbackScenario(act: SpeechAct, difficulty: DifficultyLevel): Sce
   const scenarios: Record<SpeechAct, { title: string; desc: string }> = {
     request: {
       title: 'Asking a lecturer for clarification',
-      desc: 'After your English lecture, you still do not fully understand the difference between direct and indirect speech acts. You approach your lecturer at their desk.',
+      desc: 'After your lecture, you still do not fully understand the difference between direct and indirect speech acts. You approach your lecturer at their desk.',
     },
     refusal: {
       title: 'Declining a weekend invitation',
@@ -316,7 +316,7 @@ function buildFallbackScenario(act: SpeechAct, difficulty: DifficultyLevel): Sce
       powerDistance: 'medium',
       imposition: 'medium',
       description: s.desc,
-      promptQuestion: 'How would you respond in English?',
+      promptQuestion: 'How would you formulate your polite response?',
     },
     keyConsiderations: [],
     usefulPhrases: [],

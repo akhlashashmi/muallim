@@ -1,27 +1,35 @@
 import type { StudentProfile, DifficultyLevel } from '../types/api';
 
 export const STUDENT_PROFILE_STORAGE_KEY = 'speech_acts_student_profile_v1';
+export const AUTH_SESSION_STORAGE_KEY = 'speech_acts_auth_session_active';
 
 export const DEFAULT_STUDENT: StudentProfile = {
-  studentId: '001',
-  name: 'Ayesha Student',
-  email: 'ayesha@student.edu',
+  studentId: '',
+  name: '',
+  email: '',
   difficultyLevel: 'intermediate',
-  isAuthenticated: true,
+  isAuthenticated: false,
 };
 
 export function getSavedStudentProfile(): StudentProfile {
   try {
+    const isSessionAuth =
+      typeof window !== 'undefined' &&
+      sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY) === 'true';
+
     const stored = localStorage.getItem(STUDENT_PROFILE_STORAGE_KEY);
     if (stored) {
       const parsed = JSON.parse(stored);
-      if (parsed && typeof parsed.studentId === 'string') {
+      if (parsed && typeof parsed.name === 'string' && parsed.name.trim()) {
+        const studentName = parsed.name.trim();
         return {
-          studentId: parsed.studentId || '001',
-          name: parsed.name || (parsed.studentId === '001' ? 'Ayesha Student' : `Student ${parsed.studentId}`),
-          email: parsed.email || `${parsed.studentId}@student.edu`,
+          studentId: parsed.studentId || studentName,
+          name: studentName,
+          email:
+            parsed.email ||
+            `${studentName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.edu`,
           difficultyLevel: (parsed.difficultyLevel as DifficultyLevel) || 'intermediate',
-          isAuthenticated: parsed.isAuthenticated !== false,
+          isAuthenticated: isSessionAuth,
         };
       }
     }
@@ -39,27 +47,42 @@ export function saveStudentProfile(profile: StudentProfile): void {
   }
 }
 
-export function studentLogin(studentId: string, _password?: string, name?: string): StudentProfile {
-  const cleanId = studentId.trim() || '001';
-  const cleanName = name?.trim() || (cleanId === '001' ? 'Ayesha Student' : `Student ${cleanId}`);
-  const cleanEmail = `${cleanId.toLowerCase()}@student.edu`;
+export function studentLogin(
+  username: string,
+  _password?: string,
+  displayName?: string
+): StudentProfile {
+  const cleanName = (displayName || username).trim() || 'Student';
+  const cleanId = username.trim() || cleanName;
+  const cleanEmail = `${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.edu`;
 
   const existing = getSavedStudentProfile();
   const profile: StudentProfile = {
     studentId: cleanId,
     name: cleanName,
     email: cleanEmail,
-    difficultyLevel: existing.studentId === cleanId ? existing.difficultyLevel : 'intermediate',
+    difficultyLevel: existing.difficultyLevel || 'intermediate',
     isAuthenticated: true,
   };
 
-  saveStudentProfile(profile);
+  try {
+    sessionStorage.setItem(AUTH_SESSION_STORAGE_KEY, 'true');
+    saveStudentProfile(profile);
+  } catch {
+    // Ignore storage quota errors
+  }
   return profile;
 }
 
 export function studentLogout(): StudentProfile {
+  try {
+    sessionStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+  const current = getSavedStudentProfile();
   const profile: StudentProfile = {
-    ...getSavedStudentProfile(),
+    ...current,
     isAuthenticated: false,
   };
   saveStudentProfile(profile);

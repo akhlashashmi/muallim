@@ -12,18 +12,37 @@ import {
   EVALUATION_RESPONSE_SCHEMA,
   INTERACTION_RESPONSE_SCHEMA,
   SCENARIO_RESPONSE_SCHEMA,
+  getScenarioResponseSchema,
   PROMPT_VERSION,
 } from './instructions';
 
 export const GEMINI_API_KEY_STORAGE = 'gemini_api_key_v1';
 export const GEMINI_CHAT_MODEL_STORAGE = 'gemini_chat_model_v1';
-export const DEFAULT_CHAT_MODEL = 'gemini-2.5-flash';
+
+export const EVALUATION_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+] as const;
+
+export type EvaluationModel = (typeof EVALUATION_MODELS)[number];
+
+export const DEFAULT_CHAT_MODEL: EvaluationModel = 'gemini-flash-lite-latest';
 
 export function resolveChatModel(): string {
   const envModel = import.meta.env.VITE_GEMINI_CHAT_MODEL?.toString().trim();
-  if (envModel) return envModel;
+  if (envModel && (EVALUATION_MODELS as readonly string[]).includes(envModel)) return envModel;
   try {
-    return localStorage.getItem(GEMINI_CHAT_MODEL_STORAGE)?.trim() || DEFAULT_CHAT_MODEL;
+    const saved = localStorage.getItem(GEMINI_CHAT_MODEL_STORAGE)?.trim();
+    if (saved && (EVALUATION_MODELS as readonly string[]).includes(saved)) {
+      return saved;
+    }
+    return DEFAULT_CHAT_MODEL;
   } catch {
     return DEFAULT_CHAT_MODEL;
   }
@@ -172,15 +191,15 @@ export async function generateScenario(params: {
   const model = (params.chatModel?.trim() || resolveChatModel()).trim();
   const difficulty = params.difficulty || 'intermediate';
 
-  const systemInstruction =
-    'You are a precise JSON generator. Return only valid JSON matching the schema.';
+  const lang = params.teachingLanguage || 'english';
+  const systemInstruction = `You are an expert AI educational content generator for college-level ${lang.toUpperCase()} Pragmatics. Return only valid JSON strictly matching the schema.`;
 
   const userPrompt = buildScenarioPrompt(
     params.speechAct,
     params.mode,
     difficulty,
     params.teacherGender,
-    params.teachingLanguage || 'english',
+    lang,
     params.studentName || 'Student'
   );
 
@@ -189,7 +208,7 @@ export async function generateScenario(params: {
     model,
     systemInstruction,
     userPrompt,
-    responseSchema: SCENARIO_RESPONSE_SCHEMA,
+    responseSchema: getScenarioResponseSchema(lang),
     temperature: 0.9,
   });
 }
@@ -202,6 +221,7 @@ export async function evaluateResponse(params: {
   difficulty?: DifficultyLevel;
   scenarioDescription: string;
   studentResponse: string;
+  teachingLanguage?: 'english' | 'urdu';
   studentName?: string;
 }): Promise<string> {
   const apiKey = params.apiKey.trim();
@@ -210,7 +230,12 @@ export async function evaluateResponse(params: {
   const model = (params.chatModel?.trim() || resolveChatModel()).trim();
   const difficulty = params.difficulty || 'intermediate';
 
-  const systemInstruction = buildEvaluationSystemInstruction(params.speechAct, difficulty);
+  const systemInstruction = buildEvaluationSystemInstruction(
+    params.speechAct,
+    difficulty,
+    params.teachingLanguage || 'english',
+    params.studentName || 'Student'
+  );
 
   const userPrompt = `SCENARIO GIVEN TO STUDENT:
 "${params.scenarioDescription}"

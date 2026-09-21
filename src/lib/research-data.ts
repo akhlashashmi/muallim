@@ -142,7 +142,7 @@ export function exportResearchDataToCsv(): void {
           mode: h.mode || 'learning',
           difficulty: h.difficultyLevel || 'intermediate',
           scenarioTitle: h.scenarioTitle,
-          scenarioDescription: 'Class 11 Speech Act Scenario',
+          scenarioDescription: 'College Level Speech Act Scenario',
           studentResponse: lastUserMsg.text || '',
           aiFeedback: lastAsstMsg?.evaluation?.summary || '',
           score: h.score !== undefined ? `${h.score}/10` : 'N/A',
@@ -211,8 +211,8 @@ export function exportResearchDataToJson(): void {
   const history = getSavedChatHistory();
   const exportPayload = {
     exportedAt: new Date().toISOString(),
-    projectTitle: 'Web-based Adaptive Chatbot for Teaching English Speech Acts (Request, Refusal & Apology)',
-    targetGroup: 'Class 11 Intermediate College Students',
+    projectTitle: 'Web-based Adaptive Chatbot for Teaching Speech Acts (Request, Refusal & Apology)',
+    targetGroup: 'College Students in Pakistan (Intermediate & College Level)',
     researchLogs: logs,
     historySessions: history,
   };
