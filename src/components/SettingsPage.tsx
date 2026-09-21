@@ -463,7 +463,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         {/* ── Settings Path Row (Settings/Section in Sentence case) ── */}
         <div className="clean-settings-path-row">
           <span className="settings-path-text">
-            Settings/<span className="settings-path-active">{searchQuery.trim() ? 'Search' : SECTION_PATH_TITLES[currentSection]}</span>
+            Settings / <span className="settings-path-active">{searchQuery.trim() ? 'Search' : SECTION_PATH_TITLES[currentSection]}</span>
           </span>
         </div>
 
