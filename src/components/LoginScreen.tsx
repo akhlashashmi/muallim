@@ -11,6 +11,7 @@ import {
   studentLogin,
   hashEmailToParticipantId,
   hashEmailSync,
+  getSavedStudentProfile,
 } from '../lib/student-identity';
 import type { StudentProfile } from '../types/api';
 
@@ -19,8 +20,22 @@ type LoginScreenProps = {
 };
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState(() => {
+    try {
+      const saved = getSavedStudentProfile();
+      return saved.name && saved.name !== 'Student' ? saved.name : '';
+    } catch {
+      return '';
+    }
+  });
+  const [email, setEmail] = useState(() => {
+    try {
+      const saved = getSavedStudentProfile();
+      return saved.email && !saved.email.endsWith('@student.edu') ? saved.email : '';
+    } catch {
+      return '';
+    }
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

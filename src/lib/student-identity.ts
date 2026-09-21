@@ -74,12 +74,17 @@ export function getSavedStudentProfile(): StudentProfile {
             ? parsed.studentId
             : hashEmailSync(studentEmail || studentName);
 
+        // Persistent login state: prioritize localStorage isAuthenticated so login survives closing the browser
+        const isAuth =
+          parsed.isAuthenticated === true ||
+          (parsed.isAuthenticated !== false && isSessionAuth);
+
         return {
           studentId,
           name: studentName,
           email: studentEmail || `${studentName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.edu`,
           difficultyLevel: (parsed.difficultyLevel as DifficultyLevel) || 'intermediate',
-          isAuthenticated: isSessionAuth,
+          isAuthenticated: Boolean(isAuth),
         };
       }
     }
