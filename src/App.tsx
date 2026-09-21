@@ -210,6 +210,16 @@ export default function App() {
   const attemptNumber = currentModeSession.attemptNumber;
 
   const [historySessions, setHistorySessions] = useState<HistorySession[]>(getSavedChatHistory);
+
+  const userSessions = useMemo(() => {
+    const activeUser = (studentProfile.studentId || studentProfile.name || '').trim().toLowerCase();
+    if (!activeUser) return historySessions;
+    return historySessions.filter((s) => {
+      if (!s.studentId) return true;
+      return s.studentId.trim().toLowerCase() === activeUser;
+    });
+  }, [historySessions, studentProfile]);
+
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
   const [isSending, setIsSending] = useState(false);
 
@@ -789,20 +799,12 @@ export default function App() {
       <LoginScreen
         onLoginSuccess={(profile) => {
           setStudentProfile(profile);
+          setHistorySessions(getSavedChatHistory());
           setActiveView('chat');
         }}
       />
     );
   }
-
-  const userSessions = useMemo(() => {
-    const activeUser = (studentProfile.studentId || studentProfile.name || '').trim().toLowerCase();
-    if (!activeUser) return historySessions;
-    return historySessions.filter((s) => {
-      if (!s.studentId) return true;
-      return s.studentId.trim().toLowerCase() === activeUser;
-    });
-  }, [historySessions, studentProfile]);
 
   return (
     <div className="app-root">
