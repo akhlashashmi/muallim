@@ -1,5 +1,5 @@
-import type { TeacherGender, GradeLevel, SpeechAct, DifficultyLevel, ChatMessage } from '../types/api';
-import { buildLiveSystemInstruction } from './instructions';
+import type { TeacherGender, GradeLevel, SpeechAct, DifficultyLevel, ChatMessage, ScenarioPayload } from '../types/api';
+import { buildLiveSystemInstruction, buildLiveKickoffPrompt } from './instructions';
 
 export const GEMINI_LIVE_MODEL_STORAGE = 'gemini_live_model_v1';
 export const DEFAULT_LIVE_MODEL = 'gemini-2.5-flash-native-audio-latest';
@@ -59,6 +59,7 @@ export interface LiveConnectOptions {
   difficulty?: DifficultyLevel;
   teachingLanguage?: 'english' | 'urdu';
   studentName?: string;
+  scenario?: ScenarioPayload;
   history?: ChatMessage[];
   callbacks: GeminiLiveCallbacks;
 }
@@ -88,7 +89,6 @@ export class GeminiLiveClient {
   private isClosed = false;
   private isReady = false;
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
-  private hasReceivedOutputTranscription = false;
 
   constructor(private options: LiveConnectOptions) {}
 
@@ -137,6 +137,20 @@ export class GeminiLiveClient {
           this.startKeepalive();
           resolve();
           this.options.callbacks.onReady();
+
+          // Send context kickoff prompt so the tutor acknowledges ongoing context
+          try {
+            const kickoff = buildLiveKickoffPrompt(
+              this.options.studentName || 'Student',
+              this.options.mode || 'learning',
+              this.options.speechAct,
+              this.options.scenario,
+              this.options.history
+            );
+            this.sendTextPrompt(kickoff);
+          } catch (e) {
+            console.warn('Failed to send live kickoff prompt:', e);
+          }
         }
       };
       const settleReject = (err: Error) => {
@@ -157,7 +171,8 @@ export class GeminiLiveClient {
           this.options.difficulty || 'intermediate',
           this.options.teachingLanguage || 'english',
           this.options.history,
-          this.options.studentName || 'Student'
+          this.options.studentName || 'Student',
+          this.options.scenario
         );
 
         const rawModel = (this.options.liveModel?.trim() || resolveLiveModel()).trim();
@@ -229,7 +244,6 @@ export class GeminiLiveClient {
             const outTranscription =
               serverContent.outputTranscription || serverContent.output_transcription;
             if (outTranscription?.text) {
-              this.hasReceivedOutputTranscription = true;
               this.options.callbacks.onTranscript('assistant', outTranscription.text);
             }
 
@@ -242,17 +256,6 @@ export class GeminiLiveClient {
                 if (inlineData?.data) {
                   const pcmBuffer = base64ToArrayBuffer(inlineData.data);
                   this.options.callbacks.onAudioData(pcmBuffer);
-                }
-
-                // Fallback text part if outputTranscription is absent (exclude internal thoughts)
-                if (
-                  part.text &&
-                  !part.thought &&
-                  !this.hasReceivedOutputTranscription &&
-                  !serverContent.outputTranscription &&
-                  !serverContent.output_transcription
-                ) {
-                  this.options.callbacks.onTranscript('assistant', part.text);
                 }
               }
             }

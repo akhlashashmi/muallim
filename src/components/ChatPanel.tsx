@@ -60,26 +60,26 @@ const SPEECH_ACT_OPTIONS: Array<{
     {
       act: 'request',
       label: 'Request',
-      promptExample: 'Ask a professor for clarification or a classmate for notes politely',
+      promptExample: 'Seek project extensions, lab assistance, recommendation letters, or favors politely',
       accent: '#059669',
       soft: '#ecfdf5',
-      icon: <BookOpen size={18} />,
+      icon: <BookOpen size={16} />,
     },
     {
       act: 'refusal',
       label: 'Refusal',
-      promptExample: 'Decline an invitation or unfeasible favor without damaging the bond',
+      promptExample: 'Respectfully decline peer pressure, unfeasible favors, or invitations without friction',
       accent: '#d97706',
       soft: '#fffbeb',
-      icon: <Sparkles size={18} />,
+      icon: <Sparkles size={16} />,
     },
     {
       act: 'apology',
       label: 'Apology',
-      promptExample: 'Express genuine regret and offer redress for being late or making an error',
+      promptExample: 'Acknowledge delays, mishaps, or misunderstandings with genuine redress',
       accent: '#e11d48',
       soft: '#fef2f2',
-      icon: <ClipboardCheck size={18} />,
+      icon: <ClipboardCheck size={16} />,
     },
   ];
 
@@ -192,8 +192,13 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             type="button"
             role="tab"
             aria-selected={mode === 'learning'}
-            className={`chatgpt-mode-tab ${mode === 'learning' ? 'chatgpt-mode-tab--active' : ''}`}
-            onClick={() => onModeChange('learning')}
+            className={`chatgpt-mode-tab ${mode === 'learning' ? 'chatgpt-mode-tab--active' : ''} ${isCallActive ? 'chatgpt-mode-tab--disabled' : ''}`}
+            onClick={() => {
+              if (isCallActive) return;
+              onModeChange('learning');
+            }}
+            disabled={isCallActive}
+            title={isCallActive ? 'Voice call in progress. End call to switch mode.' : 'Switch to Learning Mode'}
           >
             Learning
           </button>
@@ -201,8 +206,13 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             type="button"
             role="tab"
             aria-selected={mode === 'assessment'}
-            className={`chatgpt-mode-tab ${mode === 'assessment' ? 'chatgpt-mode-tab--active' : ''}`}
-            onClick={() => onModeChange('assessment')}
+            className={`chatgpt-mode-tab ${mode === 'assessment' ? 'chatgpt-mode-tab--active' : ''} ${isCallActive ? 'chatgpt-mode-tab--disabled' : ''}`}
+            onClick={() => {
+              if (isCallActive) return;
+              onModeChange('assessment');
+            }}
+            disabled={isCallActive}
+            title={isCallActive ? 'Voice call in progress. End call to switch mode.' : 'Switch to Assessment Mode'}
           >
             Assessment
           </button>
@@ -230,49 +240,6 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     ? 'Explore contextual nuances of politeness, formality, and directness in Pakistani college scenarios.'
                     : `Receive an authentic realistic scenario, formulate your response in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'}, and get immediate structured feedback.`}
                 </p>
-              </div>
-
-              {/* ── High-discovery Voice Practice Banner ── */}
-              <div
-                className="chatgpt-voice-cta-banner"
-                onClick={onStartCall}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onStartCall();
-                  }
-                }}
-                title="Start instant live voice session with AI tutor"
-              >
-                <div className="voice-cta-icon-wrap">
-                  <PhoneCall size={20} className="voice-cta-phone-icon" />
-                  <span className="voice-cta-pulse-ring" />
-                </div>
-                <div className="voice-cta-text-content">
-                  <div className="voice-cta-title-line">
-                    <span className="voice-cta-title">Live Spoken Voice Practice</span>
-                    <span className="voice-cta-live-pill">
-                      <span className="voice-cta-live-dot" />
-                      Live Audio
-                    </span>
-                  </div>
-                  <p className="voice-cta-subtext">
-                    Practice speech acts naturally with real-time vocal feedback from your AI instructor.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="voice-cta-start-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onStartCall();
-                  }}
-                >
-                  <PhoneCall size={14} />
-                  <span>Start Voice Call</span>
-                </button>
               </div>
 
               <div className="chatgpt-prompt-cards-grid">
@@ -455,13 +422,13 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 className="chatgpt-composer-textarea"
                 placeholder={
                   messages.length === 0
-                    ? 'Pick a speech act above to begin practice…'
+                    ? 'Ask anything or pick a speech act above to begin practice…'
                     : `Reply in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'} with appropriate pragmatic register…`
                 }
                 value={draft}
                 onChange={handleTextareaChange}
                 onKeyDown={handleKeyDown}
-                disabled={isSending || messages.length === 0}
+                disabled={isSending}
                 maxLength={1500}
                 aria-label="Your response"
               />
@@ -482,7 +449,6 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     </>
                   ) : (
                     <>
-                      <span className="composer-call-live-dot" />
                       <PhoneCall size={15} className="composer-call-icon" />
                       <span className="composer-call-btn-text">Voice Call</span>
                     </>

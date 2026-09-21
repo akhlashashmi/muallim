@@ -171,6 +171,22 @@ export type LiveStartOptions = {
   mode?: 'learning' | 'assessment';
   difficulty?: DifficultyLevel;
   teachingLanguage?: TeachingLanguage;
+  scenario?: ScenarioPayload;
   history?: ChatMessage[];
   studentName?: string;
+};
+
+export type EvaluateOrCoachParams = {
+  apiKey: string;
+  teacherGender: TeacherGender;
+  chatModel?: string;
+  speechAct: SpeechAct;
+  mode: 'learning' | 'assessment';
+  difficulty?: DifficultyLevel;
+  scenario?: ScenarioPayload;
+  scenarioDescription?: string;
+  studentResponse: string;
+  teachingLanguage?: 'english' | 'urdu';
+  studentName?: string;
+  history?: ChatMessage[];
 };

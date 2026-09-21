@@ -11,6 +11,51 @@ export const DEFAULT_STUDENT: StudentProfile = {
   isAuthenticated: false,
 };
 
+/**
+ * Synchronously computes a deterministic 64-bit FNV-1a based hex hash
+ * prefixed with 'pid_' for participant de-identification.
+ */
+export function hashEmailSync(email: string): string {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return 'pid_anonymous';
+  let h1 = 0xdeadbeef ^ 0;
+  let h2 = 0x41c6ce57 ^ 0;
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  const part1 = (h1 >>> 0).toString(16).padStart(8, '0');
+  const part2 = (h2 >>> 0).toString(16).padStart(8, '0');
+  return `pid_${part1}${part2}`;
+}
+
+/**
+ * Asynchronously computes standard SHA-256 hash using Web Crypto API
+ * for cryptographically secure research participant de-identification.
+ */
+export async function hashEmailToParticipantId(email: string): Promise<string> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return 'pid_anonymous';
+
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(normalized);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      const hashHex = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+      return `pid_${hashHex.slice(0, 16)}`;
+    } catch {
+      return hashEmailSync(normalized);
+    }
+  }
+
+  return hashEmailSync(normalized);
+}
+
 export function getSavedStudentProfile(): StudentProfile {
   try {
     const isSessionAuth =
@@ -22,12 +67,17 @@ export function getSavedStudentProfile(): StudentProfile {
       const parsed = JSON.parse(stored);
       if (parsed && typeof parsed.name === 'string' && parsed.name.trim()) {
         const studentName = parsed.name.trim();
+        const studentEmail = (parsed.email || '').trim().toLowerCase();
+        // Use existing hashed studentId, or compute from email/name
+        const studentId =
+          parsed.studentId && parsed.studentId.startsWith('pid_')
+            ? parsed.studentId
+            : hashEmailSync(studentEmail || studentName);
+
         return {
-          studentId: parsed.studentId || studentName,
+          studentId,
           name: studentName,
-          email:
-            parsed.email ||
-            `${studentName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.edu`,
+          email: studentEmail || `${studentName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.edu`,
           difficultyLevel: (parsed.difficultyLevel as DifficultyLevel) || 'intermediate',
           isAuthenticated: isSessionAuth,
         };
@@ -48,19 +98,19 @@ export function saveStudentProfile(profile: StudentProfile): void {
 }
 
 export function studentLogin(
-  username: string,
-  _password?: string,
-  displayName?: string
+  name: string,
+  email: string,
+  explicitParticipantId?: string
 ): StudentProfile {
-  const cleanName = (displayName || username).trim() || 'Student';
-  const cleanId = username.trim() || cleanName;
-  const cleanEmail = `${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.edu`;
+  const cleanName = name.trim() || 'Student';
+  const cleanEmail = email.trim().toLowerCase();
+  const participantId = explicitParticipantId || hashEmailSync(cleanEmail || cleanName);
 
   const existing = getSavedStudentProfile();
   const profile: StudentProfile = {
-    studentId: cleanId,
+    studentId: participantId,
     name: cleanName,
-    email: cleanEmail,
+    email: cleanEmail || `${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.edu`,
     difficultyLevel: existing.difficultyLevel || 'intermediate',
     isAuthenticated: true,
   };

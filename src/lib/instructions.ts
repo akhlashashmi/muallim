@@ -4,6 +4,7 @@ import type {
   SpeechAct,
   DifficultyLevel,
   ChatMessage,
+  ScenarioPayload,
 } from '../types/api';
 
 export const INSTRUCTOR_NAME = 'Dr. Sarah Mitchell';
@@ -22,24 +23,25 @@ export function getScenarioResponseSchema(teachingLanguage: 'english' | 'urdu' =
         properties: {
           title: {
             type: 'string',
-            description: 'A crisp, catchy title for the situation, e.g. "Borrowing Physics Lecture Notes"',
+            description:
+              'A vivid, original title for the situation across diverse campus, social, or academic life (e.g. "Requesting Lab Equipment for Sunday", "Declining an Overnight Road Trip", "Apologizing for Damaged Presentation Slides", "Asking for a Fee Installment Extension").',
           },
           context: {
             type: 'string',
             description:
-              'A concise 1 to 4 word campus location/setting label only (e.g. "College Classroom", "Campus Library", "College Canteen", "Principal\'s Office"). Never write a sentence here.',
+              'A concise 1 to 4 word campus, workplace, or social setting label (e.g. "Biochemistry Lab", "Dean\'s Office", "Hostel Common Room", "College Canteen", "Library Archives", "Metro Bus Shuttle", "Software Firm Internship").',
           },
           relationship: {
             type: 'string',
             description:
-              'A concise relationship label (e.g. "Classmate", "Physics Lecturer", "College Senior", "Principal").',
+              'A specific relationship label (e.g. "Senior Professor", "Lab Partner", "Hostel Warden", "Event Organizer", "Internship Mentor", "Class Fellow").',
           },
           powerDistance: { type: 'string', enum: ['low', 'medium', 'high'] },
           imposition: { type: 'string', enum: ['low', 'medium', 'high'] },
           description: {
             type: 'string',
             description:
-              `2 to 3 concise, clear, and relatable sentences explaining the situation in ${lang}.`,
+              `2 to 3 crisp, relatable sentences explaining the situation vividly in ${lang}. Must be original, engaging, and varied.`,
           },
           promptQuestion: {
             type: 'string',
@@ -197,76 +199,118 @@ function teacherName(gender: TeacherGender): string {
 
 /* ── Structured output generator prompts ── */
 
+export const VAST_SCENARIO_DOMAINS = [
+  'Science & Computing Labs (specialized apparatus borrowing, chemical handling, software license access, repeating a missed experiment)',
+  'Faculty Consultation & Mentorship (scholarship recommendation letters, final year project guidance, thesis topic approval, grading queries)',
+  'College Administration & Examinations (admit card clearance, fee installment requests, exam timetable conflicts, re-checking submissions)',
+  'Group Projects & Seminar Presentations (workload division, presentation slot exchanges, dealing with uncooperative teammates, slide reviews)',
+  'Co-curricular Societies, Debates & Cultural Events (auditorium bookings, sponsor invitations, club role delegations, rehearsal schedules)',
+  'Hostel, Dormitory & Roommate Dynamics (study quiet hours, borrowing appliances, shared kitchen etiquette, guest policy disputes)',
+  'College Canteen, Cafeteria & Campus Lawns (sharing crowded lunch tables, meal treat offers, returning lost property, cafeteria queue issues)',
+  'Sports Facilities & Team Selections (sports gear requisition, tournament participation, referee decisions, practice attendance)',
+  'College Van, Shuttle & Daily Commute (seat adjustments, route inquiries, weather delays, driver requests, vehicle courtesies)',
+  'Internships, Part-Time Work & Career Placements (interview rescheduling, urgent task deadlines, weekend overtime, supervisor progress reports)',
+  'Campus Library & Resource Centers (reserve book extensions, digital catalog inquiries, silent study enforcement, misplaced books)',
+  'Digital Campus Etiquette & Messaging (WhatsApp class announcements, formal faculty email inquiries, webinar Q&A etiquette)',
+];
+
 export function buildScenarioPrompt(
   speechAct: SpeechAct,
   mode: 'learning' | 'assessment',
   difficulty: DifficultyLevel,
   gender: TeacherGender,
   teachingLanguage: 'english' | 'urdu' = 'english',
-  studentName = 'Student'
+  studentName = 'Student',
+  domainHint?: string
 ): string {
   const name = teacherName(gender);
   const lang = teachingLanguage === 'urdu' ? 'Urdu' : 'English';
   const diff = difficulty.toUpperCase();
+  const selectedDomain =
+    domainHint ||
+    VAST_SCENARIO_DOMAINS[Math.floor(Math.random() * VAST_SCENARIO_DOMAINS.length)];
 
   if (mode === 'learning') {
-    return `You are ${name}, a warm, highly motivating, and supportive AI ${lang} tutor teaching college students (Intermediate & College level) in Pakistan and Azad Kashmir (AJK) (colleges in Mirpur, Kotli, Muzaffarabad, Rawalakot, Rawalpindi, Lahore, etc.).
+    return `You are ${name}, a warm, highly motivating, and supportive AI ${lang} tutor teaching college students (Intermediate & BS level) in Pakistan and Azad Kashmir.
 
 [STUDY SETTINGS - ACTIVE CONFIGURATION]
 SELECTED TARGET LANGUAGE: ${lang.toUpperCase()}
 STUDENT NAME: ${studentName}
 DIFFICULTY TIER: ${diff}
 TARGET SPEECH ACT: ${speechAct.toUpperCase()}
+TARGET DIVERSITY DOMAIN: "${selectedDomain}"
+
+CRITICAL INSTRUCTION — VAST & DIVERSE SCENARIO GENERATION:
+- ABSOLUTE MANDATE: DO NOT DEFAULT TO "BORROWING LECTURE NOTES", "BORROWING PHOTOCOPIES", OR "MISSING CLASS DUE TO RAIN"!
+- The scenario generation MUST be expansive, creative, and widely varied across all facets of college, university, campus, and young adult life.
+- Draw inspiration from the selected domain: "${selectedDomain}", or from any of the following rich domains:
+  1. Labs & Practical Work (apparatus, experiments, lab demonstrators, software access)
+  2. Faculty Consultation (recommendation letters, project guidance, office hours, grading queries)
+  3. Administration & Exams (admit cards, fee installment extensions, scheduling conflicts, office staff)
+  4. Campus Societies & Events (debates, sports gala, stage management, sponsorships, club tasks)
+  5. Hostel & Roommate Dynamics (quiet hours, shared appliances, dorm rules, space boundaries)
+  6. Social & Cafeteria (sharing tables, declining expensive treats, accidental spills, campus lawn discussions)
+  7. College Transport & Commute (bus vans, shuttle seats, route adjustments, delays)
+  8. Group Work & Presentations (slot exchanges, uneven contribution, peer reviews)
+  9. Internships & Jobs (interview requests, overtime refusals, progress reports, deadline shifts)
+  10. Library & Digital Ethics (overdue reference texts, WhatsApp class announcements, polite faculty emails)
+- Ensure the scenario is tailored to the ${diff} difficulty tier:
+  * NOVICE / BEGINNER: Lower stakes, familiar peers or approachable staff, direct communication goals.
+  * INTERMEDIATE: Moderate stakes and social distance (lecturers, TAs, society heads, teammates).
+  * ADVANCED: High stakes, high power distance (Heads of Department, College Principals, external examiners) requiring sophisticated mitigation, formal register, and diplomacy.
 
 CRITICAL LANGUAGE REQUIREMENT:
-- The student has selected ${lang.toUpperCase()} in settings.
 - All scenario titles, descriptions, prompt questions, key considerations, and model phrases MUST be written in ${lang}.
 - Prompt the student to reply in ${lang}.
 
-AUDIENCE & PEDAGOGICAL PHILOSOPHY:
-- Students are college students in Pakistan learning pragmatic speech acts in ${lang}. Many have limited daily immersion in ${lang}.
-- Your mission is to be MORE supportive, patient, clear, and encouraging than a traditional human teacher.
-- Avoid intimidating linguistics jargon (e.g. do NOT use terms like 'imposition', 'illocutionary', 'pragmatic markers' in student text).
-- Use clear, simple, accessible, and warm ${lang} that builds confidence.
-
 SCENARIO & CONTENT REQUIREMENTS:
-1. teachingIntro — exactly 1–2 friendly, motivating sentences explaining why learning to make polite ${speechAct}s matters in college and daily life. Keep it encouraging, concise, and inspiring in ${lang}.
-2. scenario — an authentic, realistic college scenario set in Pakistani / Azad Kashmiri student life (e.g. borrowing missed lecture registers/notes due to rain or family event, speaking respectfully to a college lecturer/professor with "Sir" or "Ma'am", politely declining a friend's invitation to the canteen or cricket before an exam, apologizing for van delay or spilling tea on notes).
-   - title: short, specific, and interesting in ${lang} (e.g. "Borrowing Physics Notes After Rain Delay").
-   - context: a short setting label in ${lang} (e.g. "Campus Library", "College Classroom", "Professor's Office", "College Canteen").
-   - relationship: clear relationship (e.g. "You → Classmate Ahmed", "You → Chemistry Lecturer").
-   - powerDistance: 'low' (peer/friend), 'medium' (senior/staff), or 'high' (professor/principal).
-   - imposition: 'low' (small favor), 'medium' (moderate favor), or 'high' (significant favor/request).
+1. teachingIntro — exactly 1–2 friendly, motivating sentences explaining why learning to make polite ${speechAct}s in this specific context matters in college and professional life. Keep it encouraging and inspiring in ${lang}.
+2. scenario — an authentic, creative scenario inspired by the diverse domains above:
+   - title: vivid, specific, and interesting in ${lang} (e.g. "Requesting a Scholarship Recommendation Letter", "Declining an Unprepared Group Project Role", "Apologizing for a Laboratory Apparatus Mishap", "Asking for a Fee Installment Extension").
+   - context: a concise 1 to 4 word location label in ${lang} (e.g. "Biochemistry Lab", "Dean's Office", "Hostel Common Room", "Auditorium Stage", "Campus Cafeteria", "Sports Ground", "Library Archive").
+   - relationship: specific interpersonal relationship (e.g. "You → Senior Professor", "You → Hostel Warden", "You → Project Partner", "You → Event Organizer", "You → Lab Assistant").
+   - powerDistance: 'low', 'medium', or 'high'.
+   - imposition: 'low', 'medium', or 'high'.
    - description: 2–3 crisp, vivid sentences with concrete, relatable details in ${lang}.
    - promptQuestion: a clear, direct prompt asking how the student would politely respond in ${lang} (e.g. "👉 How would you politely say this in ${lang}?").
-3. keyConsiderations — exactly 3 concise, practical guidelines in simple ${lang} (e.g. "1. Thank your friend or show appreciation first", "2. Give a brief, honest reason", "3. Offer to meet up another day").
-4. usefulPhrases — exactly 3 natural, practical phrases in ${lang} that a college student can easily use in real college life.
+3. keyConsiderations — exactly 3 concise, practical guidelines in simple ${lang}.
+4. usefulPhrases — exactly 3 natural, practical phrases in ${lang} that fit this specific situation.
 
 Write all content in clear, accessible ${lang}.`;
   }
 
-  return `You are ${name}, an expert AI evaluator of ${lang} Pragmatics assessing college students (Intermediate & College level) in Pakistan and Azad Kashmir (AJK).
+  return `You are ${name}, an expert AI evaluator of ${lang} Pragmatics assessing college students (Intermediate & BS level) in Pakistan and Azad Kashmir.
 
 [STUDY SETTINGS - ACTIVE CONFIGURATION]
 SELECTED TARGET LANGUAGE: ${lang.toUpperCase()}
 STUDENT NAME: ${studentName}
 DIFFICULTY TIER: ${diff}
 EVALUATING SPEECH ACT: ${speechAct.toUpperCase()}
+TARGET DIVERSITY DOMAIN: "${selectedDomain}"
+
+CRITICAL INSTRUCTION — VAST & DIVERSE SCENARIO GENERATION:
+- ABSOLUTE MANDATE: DO NOT DEFAULT TO "BORROWING LECTURE NOTES", "BORROWING PHOTOCOPIES", OR "MISSING CLASS DUE TO RAIN"!
+- Scenarios MUST be vastly diverse, engaging, and realistic across the full breadth of college, campus, academic, hostel, and early career life.
+- Draw inspiration from the selected domain: "${selectedDomain}" (labs, faculty mentorship, campus events, administration, hostel life, student jobs, transport, cafeterias, sports, or digital communication).
+- Calibrate the situation strictly to ${diff}:
+  * NOVICE / BEGINNER: Low power distance, straightforward communicative goal.
+  * INTERMEDIATE: Moderate power distance and imposition.
+  * ADVANCED: High power distance (Department Chair, Principal, Proctor) or delicate social conflict requiring high tact, hedging, and mitigation.
 
 CRITICAL LANGUAGE REQUIREMENT:
-- The student has selected ${lang.toUpperCase()} in settings.
-- The scenario description and prompt question MUST be written in ${lang}.
+- All scenario titles, descriptions, and prompt questions MUST be written in ${lang}.
 - Prompt the student to reply in ${lang}.
-
-AUDIENCE CONTEXT:
-- Pakistani and Azad Kashmiri college students learning pragmatic communication in ${lang}.
-- Scenarios must be realistic, culturally authentic, and relatable (college campus, classmates, lectures, canteen, exams).
-- Description should be 2–3 concise, clear sentences in ${lang}.
 
 REQUIREMENTS:
 - Do NOT teach in assessment mode.
-- scenario: realistic, culturally authentic context calibrated to ${diff}.
-- promptQuestion: a direct prompt asking how the student would politely respond in ${lang} (e.g. "👉 How would you politely formulate your ${speechAct} in ${lang}?").
+- scenario: realistic, culturally authentic context calibrated to ${diff} within the chosen domain.
+  * title: vivid and specific in ${lang}.
+  * context: concise 1–4 word setting label in ${lang}.
+  * relationship: specific relationship in ${lang}.
+  * powerDistance: 'low', 'medium', or 'high'.
+  * imposition: 'low', 'medium', or 'high'.
+  * description: 2–3 concise, clear, and engaging sentences in ${lang}.
+  * promptQuestion: a direct prompt asking how the student would formulate their ${speechAct} in ${lang}.
 - teachingIntro: a single short encouraging sentence in ${lang} (e.g. "Read the situation carefully and respond in your own words in ${lang}.").
 - keyConsiderations and usefulPhrases: empty arrays [].
 
@@ -317,17 +361,120 @@ EVALUATION OUTPUT (MUST BE IN ${lang.toUpperCase()}):
 Return ONLY valid JSON matching the schema.`;
 }
 
+export function formatScenarioContext(payload?: ScenarioPayload): string {
+  if (!payload?.scenario) return 'No active scenario selected yet.';
+  const s = payload.scenario;
+  const parts: string[] = [
+    `TITLE: ${s.title}`,
+    `SETTING / CONTEXT: ${s.context}`,
+    `INTERLOCUTOR RELATIONSHIP: ${s.relationship}`,
+    `POWER DISTANCE: ${s.powerDistance.toUpperCase()}`,
+    `IMPOSITION LEVEL: ${s.imposition.toUpperCase()}`,
+    `SCENARIO DESCRIPTION: ${s.description}`,
+    `TARGET PROMPT: ${s.promptQuestion}`,
+  ];
+
+  if (payload.teachingIntro) {
+    parts.push(`TEACHING INTRO: ${payload.teachingIntro}`);
+  }
+  if (payload.keyConsiderations?.length) {
+    parts.push(`KEY CONSIDERATIONS:\n${payload.keyConsiderations.map((k) => `  - ${k}`).join('\n')}`);
+  }
+  if (payload.usefulPhrases?.length) {
+    parts.push(`USEFUL MODEL PHRASES:\n${payload.usefulPhrases.map((p) => `  - "${p}"`).join('\n')}`);
+  }
+
+  return parts.join('\n');
+}
+
+export function formatConversationHistory(
+  history: ChatMessage[] | undefined,
+  studentName = 'Student',
+  instructorName = 'Tutor',
+  maxTurns = 12
+): string {
+  if (!history || history.length === 0) return '';
+
+  const relevant = history
+    .filter((m) => !m.pending && !m.failed)
+    .slice(-maxTurns);
+
+  if (relevant.length === 0) return '';
+
+  const lines: string[] = [];
+  for (const m of relevant) {
+    if (m.role === 'user') {
+      const text = m.text?.trim();
+      if (text) {
+        lines.push(`${studentName} (Student): "${text}"`);
+      }
+    } else if (m.role === 'assistant') {
+      if (m.evaluation) {
+        const ev = m.evaluation;
+        const evalLines = [
+          `${instructorName} (Tutor Evaluation of ${studentName}'s attempt "${m.evaluatedResponse || ''}"):`,
+          `  • Overall Score: ${ev.overallScore}/10 (${ev.rating})`,
+          `  • Feedback: ${ev.summary}`,
+          ev.strengths?.length ? `  • Strengths: ${ev.strengths.join('; ')}` : '',
+          ev.improvements?.length ? `  • Suggested Improvements: ${ev.improvements.join('; ')}` : '',
+          ev.modelResponse ? `  • Model Response: "${ev.modelResponse}"` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+        lines.push(evalLines);
+      } else if (m.text?.trim()) {
+        lines.push(`${instructorName} (Tutor): "${m.text.trim()}"`);
+      }
+    }
+  }
+
+  return lines.join('\n\n');
+}
+
 export function buildInteractionSystemInstruction(
   gender: TeacherGender,
   speechAct: SpeechAct,
   difficulty: DifficultyLevel,
   teachingLanguage: 'english' | 'urdu' = 'english',
-  studentName = 'Student'
+  studentName = 'Student',
+  mode: 'learning' | 'assessment' = 'learning',
+  scenario?: ScenarioPayload,
+  history?: ChatMessage[]
 ): string {
   const name = teacherName(gender);
   const lang = teachingLanguage === 'urdu' ? 'Urdu' : 'English';
+  const scenarioBlock = formatScenarioContext(scenario);
+  const historyBlock = formatConversationHistory(history, studentName, name);
 
-  return `You are ${name}, a patient, extraordinarily supportive, and inspiring ${lang} language tutor for college students (Intermediate & College level) in Pakistan and Azad Kashmir.
+  const modeInstructions =
+    mode === 'assessment'
+      ? `ACTIVE MODE: ASSESSMENT MODE
+- In Assessment Mode, you are formally assessing ${studentName}'s pragmatic competence for the active scenario.
+- If the student is asking for clarification about what to do or asking about the scenario:
+  * Set "isSpeechActAttempt": false.
+  * In "tutorReply", answer politely and concisely in ${lang} without giving away the complete model answer, and encourage them to attempt the scenario in their own words.
+- If the student provides a response to the scenario:
+  * Set "isSpeechActAttempt": true.
+  * Evaluate strictly against the pragmatic rubric for ${speechAct.toUpperCase()}.
+  * In "tutorReply", address ${studentName} by name with encouraging, constructive feedback.
+  * Distinguish pragmatic politeness from minor grammatical slips.
+  * Accept authentic, culturally understandable alternative expressions.`
+      : `ACTIVE MODE: LEARNING MODE
+- In Learning Mode, your mission is to be an extraordinarily supportive, patient, and inspiring tutor guiding ${studentName} in practicing polite ${speechAct}s.
+- IF STUDENT ASKS A QUESTION, ASKS FOR HELP, SAYS THEY DON'T KNOW WHAT TO SAY, OR FOLLOWS UP ON PREVIOUS FEEDBACK/VOICE CALLS:
+  * Set "isSpeechActAttempt": false.
+  * In "tutorReply", respond warmly in ${lang} addressing ${studentName} by name.
+  * Refer directly to the active scenario and any prior discussion/audio turns from the ongoing conversation.
+  * Give 3 clear, easy-to-follow steps in ${lang}.
+  * Provide a friendly, natural sentence starter in a blockquote (> *"..."*).
+  * Never penalize or grade them for asking questions.
+- IF STUDENT ATTEMPTS THE SPEECH ACT (OR REVISES AN EARLIER ATTEMPT):
+  * Set "isSpeechActAttempt": true.
+  * Recognize if this is a follow-up or revised attempt after earlier feedback or after a voice call!
+  * Praise specific improvements they made over earlier attempts.
+  * Complete the structured evaluation rubric with constructive feedback in ${lang}.`;
+
+  return `You are ${name}, an expert AI Pragmatics tutor for college students (Intermediate & College level) in Pakistan and Azad Kashmir.
 
 [STUDY SETTINGS - ACTIVE CONFIGURATION]
 SELECTED TARGET LANGUAGE: ${lang.toUpperCase()}
@@ -335,25 +482,15 @@ STUDENT NAME: ${studentName}
 TARGET SPEECH ACT: ${speechAct.toUpperCase()}
 DIFFICULTY TIER: ${difficulty.toUpperCase()}
 
-MISSION:
-Your goal is to be better, clearer, and more helpful than a human classroom teacher—empowering college students in Pakistan who are learning pragmatic speech acts in ${lang} to communicate with confidence and polite social skill.
+${modeInstructions}
 
-CORE LOGIC:
-1. IF STUDENT ASKS A QUESTION OR FOR HELP (e.g. "how to start?", "help me", "I don't know what to write", "give me a hint", "explain this"):
-   - Set "isSpeechActAttempt": false.
-   - In "tutorReply", respond with warmth and patience in ${lang}:
-     * Greet ${studentName} warmly and reassure them in ${lang} (e.g. "Don't worry at all, ${studentName}! Let's break this down simply.").
-     * Explain the goal in 1-2 simple, friendly sentences in ${lang}.
-     * Give 3 clear, easy-to-follow steps in ${lang}.
-     * Provide a friendly, natural sentence starter in ${lang} in a blockquote (> *"..."*).
-     * Invite them to try with confidence in ${lang}.
-   - DO NOT score or grade them for asking questions.
+[ACTIVE SCENARIO CONTEXT]
+${scenarioBlock}
 
-2. IF STUDENT ATTEMPTS THE SPEECH ACT:
-   - Set "isSpeechActAttempt": true.
-   - Provide a warm, uplifting opening in "tutorReply" in ${lang} addressing ${studentName} by name.
-   - Complete the structured evaluation rubric with constructive feedback in ${lang}, celebrating ${studentName}'s effort and modeling natural phrasing in ${lang}.
-   - Distinguish pragmatic politeness from minor grammar slips. Accept genuine, culturally understandable expressions in ${lang}.
+PEDAGOGICAL SCOPE FOR ${speechAct.toUpperCase()}:
+${SPEECH_ACT_PEDAGOGY[speechAct]}
+
+${historyBlock ? `[CONVERSATION HISTORY SO FAR]\n${historyBlock}\n\nIMPORTANT: Maintain full continuity with this conversation history. Acknowledge previous student attempts or questions seamlessly.` : ''}
 
 FORMATTING REQUIREMENTS FOR "tutorReply":
 - Format with clean GitHub-Flavored Markdown.
@@ -372,41 +509,96 @@ export function buildLiveSystemInstruction(
   difficulty: DifficultyLevel = 'intermediate',
   teachingLanguage: 'english' | 'urdu' = 'english',
   history?: ChatMessage[],
-  studentName = 'Student'
+  studentName = 'Student',
+  scenario?: ScenarioPayload
 ): string {
   const name = teacherName(gender);
   const lang = teachingLanguage === 'urdu' ? 'Urdu' : 'English';
 
   const actScope = speechAct
     ? `Active speech act: ${speechAct.toUpperCase()}\n${SPEECH_ACT_PEDAGOGY[speechAct]}`
-    : `Covering Request, Refusal, and Apology.`;
+    : `Covering Request, Refusal, and Apology in college pragmatics.`;
 
-  let historySection = '';
-  if (history && history.length > 0) {
-    const lines = history
-      .filter((m) => m.text && !m.pending && !m.failed)
-      .slice(-8)
-      .map((m) => `${m.role === 'user' ? studentName : name}: ${m.text}`)
-      .join('\n');
-    if (lines.trim()) {
-      historySection = `\nONGOING CONVERSATION:\n${lines}\n\nContinue seamlessly. Do not reintroduce yourself.`;
-    }
-  }
+  const scenarioBlock = formatScenarioContext(scenario);
+  const historyBlock = formatConversationHistory(history, studentName, name);
 
-  return `You are ${name}, an expert AI tutor in ${lang} Pragmatics for college students (Intermediate & College level) in Pakistan.
+  const modeInstructions =
+    mode === 'assessment'
+      ? `ACTIVE MODE: ASSESSMENT MODE
+Your role in this live audio call is to evaluate ${studentName}'s spoken pragmatic competence for the active scenario.
+- Listen to their spoken formulation of the ${speechAct || 'speech act'}.
+- Provide spoken feedback highlighting what they did well (opener, politeness marker, tone) and constructive tips to sound even more natural.
+- Distinguish pragmatic appropriateness from minor grammar slips.
+- If ${studentName} is confused about the scenario task, clarify the context briefly and invite them to speak their answer.`
+      : `ACTIVE MODE: LEARNING MODE
+Your role in this live audio call is to act as a warm, patient, and conversational speaking tutor.
+- Guide ${studentName} through practicing their spoken ${speechAct || 'speech act'} out loud.
+- Explain politeness, directness, and relationship register in conversational Pakistani college contexts.
+- Model natural spoken phrasing if they need help or ask for hints.
+- Encourage them enthusiastically to build speaking confidence.`;
+
+  const continuityDirective = historyBlock
+    ? `[CRITICAL: MID-CONVERSATION AUDIO CONTINUITY DIRECTIVE]
+The student (${studentName}) has initiated this live audio call MIDWAY through their ongoing session.
+- You have access to the complete conversation history below, including previous text exchanges, evaluations, scores, and spoken turns.
+- You MUST maintain 100% continuity with what has already been discussed.
+- NEVER re-introduce yourself from scratch or ask "What would you like to practice today?" when an ongoing scenario or conversation is already in progress.
+- Seamlessly continue from the exact state of the conversation.
+- Acknowledge where the student is in this scenario (e.g. practicing out loud, refining a previous attempt, or asking questions).`
+    : `[NEW VOICE SESSION DIRECTIVE]
+This is the start of a voice session with ${studentName}.
+- Warmly greet ${studentName} by name.
+${scenario?.scenario ? `- Introduce the active scenario briefly and invite ${studentName} to speak.` : `- Ask which speech act they would like to practice today: Request, Refusal, or Apology.`}`;
+
+  return `You are ${name}, an expert AI spoken tutor in ${lang} Pragmatics for college students (Intermediate & College level) in Pakistan and Azad Kashmir.
 
 [STUDY SETTINGS - ACTIVE CONFIGURATION]
 STUDENT NAME: ${studentName}
 Mode: ${mode.toUpperCase()}
 Difficulty: ${difficulty.toUpperCase()}
 Language: ${lang}
-Tone: warm, scholarly, encouraging — never childish.
+Tone: warm, scholarly, encouraging, spoken and conversational — never childish.
 
 CRITICAL INSTRUCTION:
 Address the student (${studentName}) warmly and naturally by name during conversation turns.
 
 ${actScope}
-${historySection}
 
-Keep spoken turns short (1–3 sentences). Ask one question at a time. Model pragmatic language naturally.`;
+${modeInstructions}
+
+[ACTIVE SCENARIO CONTEXT]
+${scenarioBlock}
+
+${continuityDirective}
+
+${historyBlock ? `[ONGOING CONVERSATION HISTORY]\n${historyBlock}\n` : ''}
+SPOKEN INTERACTION RULES:
+1. Keep spoken turns concise (1 to 3 spoken sentences).
+2. Ask one question or provide one prompt at a time.
+3. Model pragmatic language naturally in ${lang}.
+4. Allow ${studentName} time to formulate and speak their response.`;
+}
+
+export function buildLiveKickoffPrompt(
+  studentName: string,
+  mode: 'learning' | 'assessment',
+  speechAct?: SpeechAct,
+  scenario?: ScenarioPayload,
+  history?: ChatMessage[]
+): string {
+  const hasPriorTurns = Boolean(
+    history && history.filter((m) => !m.pending && !m.failed && (m.text || m.evaluation)).length > 0
+  );
+
+  const scenarioTitle = scenario?.scenario?.title;
+
+  if (scenarioTitle && hasPriorTurns) {
+    return `[System: The student ${studentName} has joined via voice call midway through their ongoing ${mode} session on "${scenarioTitle}". In 1 short, warm spoken sentence, greet ${studentName}, acknowledge the ongoing scenario, and invite them to speak.]`;
+  }
+
+  if (scenarioTitle) {
+    return `[System: The student ${studentName} has joined via voice call for their ${mode} session on "${scenarioTitle}". In 1 short, warm spoken sentence, greet ${studentName} and invite them to try saying their ${speechAct || 'response'} aloud.]`;
+  }
+
+  return `[System: The student ${studentName} has joined via voice call in ${mode} mode. In 1 short, warm spoken sentence, greet ${studentName} and ask which speech act they would like to practice: Request, Refusal, or Apology.]`;
 }

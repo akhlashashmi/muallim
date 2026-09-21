@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { KeyRound } from 'lucide-react';
 import type {
   ChatMessage,
@@ -9,6 +9,7 @@ import type {
   StudentProfile,
   HistorySession,
   SettingsSection,
+  ScenarioPayload,
 } from './types/api';
 import {
   resolveApiKey,
@@ -117,6 +118,15 @@ function loadSavedActiveSessions(): Record<'learning' | 'assessment', ModeSessio
   return defaults;
 }
 
+export function findActiveScenario(messages: ChatMessage[]): ScenarioPayload | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].scenario?.scenario) {
+      return messages[i].scenario;
+    }
+  }
+  return undefined;
+}
+
 export default function App() {
   const [studentProfile, setStudentProfile] = useState<StudentProfile>(getSavedStudentProfile);
 
@@ -126,6 +136,12 @@ export default function App() {
   const [activeView, setActiveView] = useState<'chat' | 'settings'>(initialRoute.view);
   const [activeMode, setActiveMode] = useState<'learning' | 'assessment'>(initialRoute.mode);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(initialRoute.settingsSection);
+  const [highlightSettingId, setHighlightSettingId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      return window.location.hash.replace(/^#/, '');
+    }
+    return null;
+  });
 
   // Independent active sessions for learning and assessment to ensure state is strictly preserved
   const [sessionsByMode, setSessionsByMode] = useState<
@@ -222,6 +238,7 @@ export default function App() {
 
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
   const [isSending, setIsSending] = useState(false);
+  const callOriginModeRef = useRef<'learning' | 'assessment' | null>(null);
 
   const {
     state: callState,
@@ -229,6 +246,62 @@ export default function App() {
     endCall,
     toggleMute,
   } = useLiveAudioCall();
+
+  const handleEndCall = useCallback(async () => {
+    await endCall();
+    const targetMode: 'learning' | 'assessment' = callOriginModeRef.current || activeMode;
+    callOriginModeRef.current = null;
+    const current = sessionsByMode[targetMode];
+    if (current.messages.length > 0) {
+      const activeScenario = findActiveScenario(current.messages);
+      const effectiveSpeechAct = current.selectedSpeechAct || 'request';
+      const title =
+        activeScenario?.scenario.title ||
+        (current.selectedSpeechAct
+          ? `${current.selectedSpeechAct.toUpperCase()} Session`
+          : 'Spoken Voice Practice');
+      const todayDate = new Date().toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const lastEval = [...current.messages].reverse().find((m) => m.evaluation)?.evaluation;
+      const effectiveSessionId = current.activeSessionId || crypto.randomUUID();
+
+      const sessionToSave: HistorySession = {
+        id: effectiveSessionId,
+        speechAct: effectiveSpeechAct,
+        mode: targetMode,
+        scenarioTitle: title,
+        date: todayDate,
+        timestamp: nowTime,
+        score: lastEval?.overallScore,
+        maxScore: lastEval ? 10 : undefined,
+        difficultyLevel: studentProfile.difficultyLevel,
+        messages: current.messages,
+        studentId: studentProfile.studentId || studentProfile.name,
+      };
+      const updated = addSessionToHistory(sessionToSave);
+      setHistorySessions(updated);
+      setSessionsByMode((prev) => {
+        const next = {
+          ...prev,
+          [targetMode]: {
+            ...prev[targetMode],
+            activeSessionId: effectiveSessionId,
+            selectedSpeechAct: effectiveSpeechAct,
+          },
+        };
+        try {
+          localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
+        return next;
+      });
+    }
+  }, [endCall, activeMode, sessionsByMode, studentProfile]);
 
   const teacherName =
     settings.teacherGender === 'male' ? 'Dr. David Miller' : 'Dr. Sarah Mitchell';
@@ -376,11 +449,20 @@ export default function App() {
 
   const handleSelectSettingsSection = (sec: SettingsSection) => {
     setSettingsSection(sec);
+    setHighlightSettingId(null);
     setActiveView('settings');
     navigateTo(getSettingsPath(sec));
   };
 
+  const handleOpenApiKeySettings = () => {
+    setSettingsSection('ai');
+    setActiveView('settings');
+    setHighlightSettingId('setting-row-apikey');
+    navigateTo('/settings/ai-engine#setting-row-apikey');
+  };
+
   const handleModeChange = (newMode: 'learning' | 'assessment') => {
+    if (isCallActive) return;
     setActiveMode(newMode);
     const targetSessionId = sessionsByMode[newMode]?.activeSessionId;
     navigateTo(getChatPath(newMode, targetSessionId));
@@ -389,8 +471,42 @@ export default function App() {
   // Resets only the active mode's chat, leaving the other mode's session intact!
   const handleNewChat = () => {
     if (isCallActive) {
-      endCall();
+      void endCall();
     }
+    const current = sessionsByMode[activeMode];
+    if (current.messages.length > 0) {
+      const activeScenario = findActiveScenario(current.messages);
+      const effectiveSpeechAct = current.selectedSpeechAct || 'request';
+      const title =
+        activeScenario?.scenario.title ||
+        (current.selectedSpeechAct
+          ? `${current.selectedSpeechAct.toUpperCase()} Session`
+          : 'Spoken Voice Practice');
+      const todayDate = new Date().toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const lastEval = [...current.messages].reverse().find((m) => m.evaluation)?.evaluation;
+
+      const sessionToSave: HistorySession = {
+        id: current.activeSessionId || crypto.randomUUID(),
+        speechAct: effectiveSpeechAct,
+        mode: activeMode,
+        scenarioTitle: title,
+        date: todayDate,
+        timestamp: nowTime,
+        score: lastEval?.overallScore,
+        maxScore: lastEval ? 10 : undefined,
+        difficultyLevel: studentProfile.difficultyLevel,
+        messages: current.messages,
+        studentId: studentProfile.studentId || studentProfile.name,
+      };
+      const updated = addSessionToHistory(sessionToSave);
+      setHistorySessions(updated);
+    }
+
     setSessionsByMode((prev) => {
       const next = {
         ...prev,
@@ -413,6 +529,7 @@ export default function App() {
   };
 
   const handleSelectSession = (session: HistorySession) => {
+    if (isCallActive) return;
     const sessionMode = session.mode || activeMode;
     setActiveMode(sessionMode);
     setActiveView('chat');
@@ -475,11 +592,13 @@ export default function App() {
     }
   };
 
-  /* ── Sync live transcripts into the current mode's messages ── */
+  /* ── Sync live transcripts into the call's originating mode's messages & history ── */
   useEffect(() => {
     if (!isCallActive || callState.transcripts.length === 0) return;
+    const targetMode: 'learning' | 'assessment' = callOriginModeRef.current || activeMode;
     setSessionsByMode((prev) => {
-      const currentMessages = prev[activeMode].messages;
+      const modeState = prev[targetMode];
+      const currentMessages = modeState.messages;
       let updated = [...currentMessages];
       let hasChanges = false;
       callState.transcripts.forEach((t) => {
@@ -506,33 +625,136 @@ export default function App() {
         }
       });
       if (!hasChanges) return prev;
-      return {
+
+      const effectiveSessionId = modeState.activeSessionId || crypto.randomUUID();
+      const effectiveSpeechAct = modeState.selectedSpeechAct || 'request';
+
+      const next = {
         ...prev,
-        [activeMode]: {
-          ...prev[activeMode],
+        [targetMode]: {
+          ...modeState,
+          activeSessionId: effectiveSessionId,
+          selectedSpeechAct: effectiveSpeechAct,
           messages: updated,
         },
       };
+
+      try {
+        localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+
+      // Continuously persist the live session to History so no conversation is ever lost
+      const activeScenario = findActiveScenario(updated);
+      const title =
+        activeScenario?.scenario.title ||
+        (modeState.selectedSpeechAct
+          ? `${modeState.selectedSpeechAct.toUpperCase()} Session`
+          : 'Spoken Voice Practice');
+      const todayDate = new Date().toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+      const nowTime = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const lastEval = [...updated].reverse().find((m) => m.evaluation)?.evaluation;
+
+      const liveHistorySession: HistorySession = {
+        id: effectiveSessionId,
+        speechAct: effectiveSpeechAct,
+        mode: targetMode,
+        scenarioTitle: title,
+        date: todayDate,
+        timestamp: nowTime,
+        score: lastEval?.overallScore,
+        maxScore: lastEval ? 10 : undefined,
+        difficultyLevel: studentProfile.difficultyLevel,
+        messages: updated,
+        studentId: studentProfile.studentId || studentProfile.name,
+      };
+
+      const updatedHistory = addSessionToHistory(liveHistorySession);
+      setHistorySessions(updatedHistory);
+
+      return next;
     });
-  }, [callState.transcripts, isCallActive, activeMode]);
+  }, [callState.transcripts, isCallActive, activeMode, studentProfile]);
 
   const handleStartCall = async () => {
     if (!settings.apiKey.trim()) {
       setActiveView('settings');
       return;
     }
+    callOriginModeRef.current = activeMode;
+    const currentModeSession = sessionsByMode[activeMode];
+    let currentSessionId = currentModeSession.activeSessionId;
+    let speechAct = currentModeSession.selectedSpeechAct;
+
+    // If starting a call without an active session ID (e.g. directly from empty conversation):
+    if (!currentSessionId) {
+      currentSessionId = crypto.randomUUID();
+      speechAct = speechAct || 'request';
+
+      // Immediately sync URL so browser address bar reflects the active session
+      navigateTo(getChatPath(activeMode, currentSessionId), true);
+
+      setSessionsByMode((prev) => {
+        const next = {
+          ...prev,
+          [activeMode]: {
+            ...prev[activeMode],
+            activeSessionId: currentSessionId,
+            selectedSpeechAct: speechAct,
+          },
+        };
+        try {
+          localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
+
+      // Immediately record in Chat History so session appears in sidebar right away
+      const todayDate = new Date().toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const initialHistorySession: HistorySession = {
+        id: currentSessionId,
+        speechAct: speechAct,
+        mode: activeMode,
+        scenarioTitle: 'Spoken Voice Practice',
+        date: todayDate,
+        timestamp: nowTime,
+        difficultyLevel: studentProfile.difficultyLevel,
+        messages: currentModeSession.messages,
+        studentId: studentProfile.studentId || studentProfile.name,
+      };
+      const updatedHistory = addSessionToHistory(initialHistorySession);
+      setHistorySessions(updatedHistory);
+    }
+
+    const activeScenario = findActiveScenario(currentModeSession.messages);
     await startCall({
       apiKey: settings.apiKey,
       voiceName: settings.voiceName,
       teacherGender: settings.teacherGender,
       gradeLevel: settings.gradeLevel,
       liveModel: settings.liveModel,
-      speechAct: selectedSpeechAct || undefined,
+      speechAct: speechAct || undefined,
       mode: activeMode,
       difficulty: studentProfile.difficultyLevel,
       teachingLanguage: settings.teachingLanguage,
       studentName: studentProfile.name,
-      history: messages,
+      scenario: activeScenario,
+      history: currentModeSession.messages,
     });
   };
 
@@ -541,6 +763,11 @@ export default function App() {
     const targetMode = activeMode;
     const current = sessionsByMode[targetMode];
     const act = current.selectedSpeechAct || 'request';
+    const effectiveSessionId = current.activeSessionId || crypto.randomUUID();
+
+    if (!current.activeSessionId) {
+      navigateTo(getChatPath(targetMode, effectiveSessionId), true);
+    }
 
     setIsSending(true);
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -557,22 +784,31 @@ export default function App() {
 
     setSessionsByMode((prev) => {
       const modeState = prev[targetMode];
-      return {
+      const next = {
         ...prev,
         [targetMode]: {
           ...modeState,
+          activeSessionId: effectiveSessionId,
           selectedSpeechAct: act,
           messages: [...modeState.messages, userMsg, asstMsg],
         },
       };
+      try {
+        localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
     });
 
-    // Pull the scenario description from the last assistant message
-    const lastAssistant = [...current.messages].reverse().find((m) => m.role === 'assistant');
+    // Find the active scenario from current session messages
+    const activeScenario = findActiveScenario(current.messages);
     const scenarioDescription =
-      lastAssistant?.scenario?.scenario.description ||
-      lastAssistant?.text ||
+      activeScenario?.scenario.description ||
       'Scenario not available';
+    const scenarioTitle =
+      activeScenario?.scenario.title ||
+      `${act.toUpperCase()} session`;
 
     const todayDate = new Date().toLocaleDateString('en-US', {
       month: 'short',
@@ -588,11 +824,14 @@ export default function App() {
         teacherGender: settings.teacherGender,
         chatModel: settings.chatModel,
         speechAct: act,
+        mode: targetMode,
         difficulty: studentProfile.difficultyLevel,
+        scenario: activeScenario,
         scenarioDescription,
         studentResponse: text,
         teachingLanguage: settings.teachingLanguage,
         studentName: studentProfile.name,
+        history: current.messages,
       });
 
       const interaction = parseInteractionResponse(
@@ -625,11 +864,10 @@ export default function App() {
 
         // Save conversational turn without grading or penalty
         const updatedSession: HistorySession = {
-          id: current.activeSessionId || crypto.randomUUID(),
+          id: effectiveSessionId,
           speechAct: act,
           mode: targetMode,
-          scenarioTitle:
-            lastAssistant?.scenario?.scenario.title || `${act.toUpperCase()} session`,
+          scenarioTitle,
           date: todayDate,
           timestamp: nowTime,
           difficultyLevel: studentProfile.difficultyLevel,
@@ -673,13 +911,12 @@ export default function App() {
       // Research logging
       logResearchEntry({
         studentId: studentProfile.studentId,
-        sessionId: current.activeSessionId || crypto.randomUUID(),
+        sessionId: effectiveSessionId,
         attemptNumber: current.attemptNumber,
         speechAct: act,
         mode: targetMode,
         difficultyLevel: studentProfile.difficultyLevel,
-        scenarioTitle:
-          lastAssistant?.scenario?.scenario.title || `${act.toUpperCase()} scenario`,
+        scenarioTitle,
         scenarioDescription,
         studentResponse: text,
         aiFeedback: evaluation.summary,
@@ -697,10 +934,10 @@ export default function App() {
 
       // History
       const newSession: HistorySession = {
-        id: current.activeSessionId || crypto.randomUUID(),
+        id: effectiveSessionId,
         speechAct: act,
         mode: targetMode,
-        scenarioTitle: lastAssistant?.scenario?.scenario.title || `${act.toUpperCase()} session`,
+        scenarioTitle,
         date: todayDate,
         timestamp: nowTime,
         score: evaluation.overallScore,
@@ -833,7 +1070,7 @@ export default function App() {
             <button
               type="button"
               className="banner-key-btn"
-              onClick={() => handleViewChange('settings')}
+              onClick={handleOpenApiKeySettings}
             >
               Open Settings
             </button>
@@ -844,7 +1081,10 @@ export default function App() {
           <SettingsPage
             activeSection={settingsSection}
             onSelectSection={handleSelectSettingsSection}
-            onClose={() => handleViewChange('chat')}
+            onClose={() => {
+              setHighlightSettingId(null);
+              handleViewChange('chat');
+            }}
             studentProfile={studentProfile}
             teacherGender={settings.teacherGender}
             voiceName={settings.voiceName}
@@ -853,6 +1093,7 @@ export default function App() {
             liveModel={settings.liveModel}
             teachingLanguage={settings.teachingLanguage}
             isCallActive={isCallActive}
+            highlightSetting={highlightSettingId}
             onLogout={handleLogout}
             onUpdateSettings={handleUpdateSettings}
           />
@@ -878,7 +1119,7 @@ export default function App() {
             activeSpeaker={callState.activeSpeaker}
             callDuration={callState.duration}
             onStartCall={handleStartCall}
-            onEndCall={endCall}
+            onEndCall={handleEndCall}
             onToggleMute={toggleMute}
             onNextScenario={messages.length > 0 ? handleNextScenario : undefined}
           />
@@ -896,7 +1137,7 @@ export default function App() {
               instructorName={teacherName}
               duration={callState.duration}
               onToggleMute={toggleMute}
-              onEndCall={endCall}
+              onEndCall={handleEndCall}
             />
           </div>
         )}

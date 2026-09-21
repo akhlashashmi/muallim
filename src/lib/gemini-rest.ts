@@ -4,6 +4,8 @@ import type {
   GradeLevel,
   SpeechAct,
   DifficultyLevel,
+  ScenarioPayload,
+  EvaluateOrCoachParams,
 } from '../types/api';
 import {
   buildEvaluationSystemInstruction,
@@ -184,6 +186,7 @@ export async function generateScenario(params: {
   difficulty?: DifficultyLevel;
   teachingLanguage?: 'english' | 'urdu';
   studentName?: string;
+  domainHint?: string;
 }): Promise<string> {
   const apiKey = params.apiKey.trim();
   if (!apiKey) throw new Error('API key not configured.');
@@ -200,7 +203,8 @@ export async function generateScenario(params: {
     difficulty,
     params.teacherGender,
     lang,
-    params.studentName || 'Student'
+    params.studentName || 'Student',
+    params.domainHint
   );
 
   return generateStructured({
@@ -255,40 +259,49 @@ Evaluate this response as structured JSON.`;
   });
 }
 
-export async function evaluateOrCoachResponse(params: {
-  apiKey: string;
-  teacherGender: TeacherGender;
-  chatModel?: string;
-  speechAct: SpeechAct;
-  difficulty?: DifficultyLevel;
-  scenarioDescription: string;
-  studentResponse: string;
-  teachingLanguage?: 'english' | 'urdu';
-  studentName?: string;
-}): Promise<string> {
+export async function evaluateOrCoachResponse(params: EvaluateOrCoachParams): Promise<string> {
   const apiKey = params.apiKey.trim();
   if (!apiKey) throw new Error('API key not configured.');
 
   const model = (params.chatModel?.trim() || resolveChatModel()).trim();
   const difficulty = params.difficulty || 'intermediate';
+  const mode = params.mode || 'learning';
 
   const systemInstruction = buildInteractionSystemInstruction(
     params.teacherGender,
     params.speechAct,
     difficulty,
     params.teachingLanguage || 'english',
-    params.studentName || 'Student'
+    params.studentName || 'Student',
+    mode,
+    params.scenario,
+    params.history
   );
 
-  const userPrompt = `SCENARIO CONTEXT:
-"${params.scenarioDescription}"
+  const scenarioDesc =
+    params.scenario?.scenario?.description ||
+    params.scenarioDescription ||
+    'Scenario not available';
 
-STUDENT'S MESSAGE:
+  const scenarioTitle = params.scenario?.scenario?.title || 'Active Scenario';
+
+  const userPrompt = `[ACTIVE TASK CONTEXT]
+MODE: ${mode.toUpperCase()}
+SCENARIO TITLE: ${scenarioTitle}
+SCENARIO SITUATION: "${scenarioDesc}"
+
+[LATEST MESSAGE FROM STUDENT]:
 "${params.studentResponse}"
 
-TASK:
-Determine if "${params.studentResponse}" is asking a question / asking what to do / seeking guidance (isSpeechActAttempt: false) or an actual attempt to perform the ${params.speechAct} speech act (isSpeechActAttempt: true).
-Provide JSON matching the schema.`;
+TASK INSTRUCTIONS:
+1. Review the conversation history in the system instruction and the student's latest message.
+2. Determine if this message is asking a question / asking what to do / seeking guidance or clarification (isSpeechActAttempt: false) OR an actual attempt to perform/revise the ${params.speechAct} speech act (isSpeechActAttempt: true).
+3. If isSpeechActAttempt is false:
+   - Provide a warm, clear, structured tutor response in "tutorReply" in ${params.teachingLanguage === 'urdu' ? 'Urdu' : 'English'}.
+4. If isSpeechActAttempt is true:
+   - Provide "tutorReply" celebrating their effort and modeling natural expression.
+   - Complete the structured evaluation fields (overallScore 1-10, rating, summary, dimensions, strengths, improvements, modelResponse, rationale, nextDifficulty).
+5. Output valid JSON strictly conforming to the schema.`;
 
   return generateStructured({
     apiKey,

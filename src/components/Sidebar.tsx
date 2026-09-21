@@ -69,14 +69,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={(e) => {
             handleLinkClick(e, currentChatPath, () => onViewChange('chat'));
           }}
-          title="Speak & Learn"
+          title="AI-Muallim"
         >
           <div className="sidebar-brand-avatar">
             <MessageSquare size={18} className="brand-chat-icon" />
             <Sparkles size={9} className="brand-chat-sparkle" />
           </div>
           <div className="sidebar-brand-info">
-            <h1 className="sidebar-brand-title">Speak &amp; Learn</h1>
+            <h1 className="sidebar-brand-title">AI-Muallim</h1>
             <span className="sidebar-brand-subtitle">AI Pragmatics Tutor</span>
           </div>
         </a>

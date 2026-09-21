@@ -59,6 +59,7 @@ type SettingsPageProps = {
     teachingLanguage?: 'english' | 'urdu';
   }) => void;
   isCallActive?: boolean;
+  highlightSetting?: string | null;
 };
 
 interface SearchableSetting {
@@ -294,6 +295,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   isCallActive = false,
   onLogout,
   onUpdateSettings,
+  highlightSetting,
 }) => {
   const [currentSection, setCurrentSection] = useState<SettingsSection>(activeSection || 'profile');
   const [searchQuery, setSearchQuery] = useState('');
@@ -304,6 +306,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setCurrentSection(activeSection);
     }
   }, [activeSection]);
+
+  // Auto-scroll and highlight target setting tile (e.g. from banner click or URL hash)
+  useEffect(() => {
+    const hashTarget =
+      typeof window !== 'undefined' && window.location.hash
+        ? window.location.hash.replace(/^#/, '')
+        : null;
+    const targetId = highlightSetting || hashTarget;
+
+    if (targetId) {
+      const timer = setTimeout(() => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('setting-row--highlight-flash');
+          const input = el.querySelector<HTMLInputElement>('input');
+          input?.focus();
+          setTimeout(() => el.classList.remove('setting-row--highlight-flash'), 2500);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [currentSection, highlightSetting]);
 
   // Keyboard shortcut: Ctrl+K or / to quickly focus settings search
   useEffect(() => {
@@ -609,8 +634,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                   <div className="clean-setting-row" id="setting-row-studentid">
                     <div className="setting-info">
-                      <span className="setting-label">Student ID</span>
-                      <span className="setting-hint">Privacy-preserving study identifier</span>
+                      <span className="setting-label">De-Identified Participant ID</span>
+                      <span className="setting-hint">One-way email hash used for anonymous research records</span>
                     </div>
                     <span className="setting-static-val font-mono">{studentProfile.studentId}</span>
                   </div>

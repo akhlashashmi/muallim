@@ -63,16 +63,88 @@ function assertAudioSupport(): void {
   }
 }
 
-function mergeStreamingText(existing: string, incoming: string): string {
+export function mergeStreamingText(existing: string, incoming: string): string {
+  if (!existing) return incoming.trimStart();
+  if (!incoming) return existing;
+
+  const trimmedExisting = existing.trimEnd();
   const trimmedIncoming = incoming.trim();
-  if (!existing) return trimmedIncoming;
   if (!trimmedIncoming) return existing;
-  if (existing.endsWith(trimmedIncoming)) return existing;
-  const endsWithAlnum = /[a-zA-Z0-9]$/.test(existing);
-  const startsWithAlnum = /^[a-zA-Z0-9]/.test(trimmedIncoming);
-  if (endsWithAlnum && (startsWithAlnum || incoming.startsWith(' '))) {
-    return `${existing} ${trimmedIncoming}`;
+
+  // 1. Exact or contained duplicate checks
+  if (trimmedExisting === trimmedIncoming) return existing;
+  if (trimmedExisting.endsWith(trimmedIncoming)) return existing;
+
+  // 2. Cumulative replacement check: incoming is a full superset of existing
+  const lowerExisting = trimmedExisting.toLowerCase();
+  const lowerIncoming = trimmedIncoming.toLowerCase();
+  if (lowerIncoming.startsWith(lowerExisting)) {
+    return trimmedIncoming;
   }
+
+  // 3. Word-level overlap detection:
+  // e.g. existing ends with ["by", "a", "friend"] and incoming starts with ["by", "a", "friend", "to", "take"]
+  const existingWords = trimmedExisting.split(/\s+/);
+  const incomingWords = trimmedIncoming.split(/\s+/);
+
+  const maxWordOverlap = Math.min(existingWords.length, incomingWords.length);
+  for (let len = maxWordOverlap; len >= 1; len--) {
+    const existingSlice = existingWords.slice(-len).join(' ').toLowerCase();
+    const incomingSlice = incomingWords.slice(0, len).join(' ').toLowerCase();
+    if (existingSlice === incomingSlice) {
+      const remainingIncomingWords = incomingWords.slice(len);
+      if (remainingIncomingWords.length === 0) {
+        return existing;
+      }
+      const incomingEndsWithSpace = /\s$/.test(incoming);
+      const trailing = incomingEndsWithSpace ? ' ' : '';
+      return `${trimmedExisting} ${remainingIncomingWords.join(' ')}${trailing}`;
+    }
+  }
+
+  // 4. Character-level token-fragment overlap detection:
+  // ONLY applicable if existing does NOT end with whitespace (i.e. has an incomplete token at the end)
+  // e.g. existing ends with "exp" (no trailing space) and incoming starts with "expected"
+  if (!/\s$/.test(existing)) {
+    const lastWord = existing.split(/\s+/).pop() || '';
+    if (lastWord.length >= 2) {
+      const lowerLastWord = lastWord.toLowerCase();
+      if (lowerIncoming.startsWith(lowerLastWord)) {
+        const remainingIncoming = trimmedIncoming.slice(lastWord.length);
+        const incomingEndsWithSpace = /\s$/.test(incoming);
+        const trailing = incomingEndsWithSpace ? ' ' : '';
+        return existing + remainingIncoming + trailing;
+      }
+    }
+  }
+
+  // 5. Punctuation handling
+  // If incoming starts with punctuation like .,!?:;)]}', attach directly without space
+  const startsWithPunctuation = /^[.,!?:;)\]}'’”]/.test(trimmedIncoming);
+  if (startsWithPunctuation) {
+    return existing.trimEnd() + incoming.trimStart();
+  }
+
+  // If existing ends with sentence punctuation (. ! ?), and incoming starts with a word, add a space
+  const endsWithSentencePunct = /[.!?]$/.test(trimmedExisting);
+  const endsWithClausePunct = /[,;:]$/.test(trimmedExisting);
+  const incomingEndsWithSpace = /\s$/.test(incoming);
+  const trailing = incomingEndsWithSpace ? ' ' : '';
+
+  if (endsWithSentencePunct || endsWithClausePunct) {
+    return `${trimmedExisting} ${trimmedIncoming}${trailing}`;
+  }
+
+  // 6. Whitespace preservation:
+  const existingEndsWithSpace = /\s$/.test(existing);
+  const incomingStartsWithSpace = /^\s/.test(incoming);
+
+  if (existingEndsWithSpace || incomingStartsWithSpace) {
+    // Exactly one space between existing and incoming, plus any trailing space on incoming
+    return `${trimmedExisting} ${trimmedIncoming}${trailing}`;
+  }
+
+  // 7. Subword continuation: e.g. "res" + "po" -> "respo", "respo" + "nd" -> "respond"
   return existing + incoming;
 }
 
@@ -262,6 +334,7 @@ export function useLiveAudioCall() {
           difficulty: options.difficulty,
           teachingLanguage: options.teachingLanguage,
           studentName: options.studentName,
+          scenario: options.scenario,
           history: options.history,
           callbacks: {
             onReady: () => {
@@ -280,13 +353,12 @@ export function useLiveAudioCall() {
               graph.playbackNode.port.postMessage({ type: 'audio', buffer }, [buffer]);
             },
             onTranscript: (speaker, text) => {
-              const cleaned = text.trim();
-              if (!cleaned) return;
+              if (!text) return;
 
               // Filter out stray 1-3 character echo artifacts while assistant was speaking
               const now = Date.now();
               const isAssistantSpeaking = now - lastAssistantAudioTimeRef.current < 450;
-              if (speaker === 'user' && isAssistantSpeaking && cleaned.length <= 3) {
+              if (speaker === 'user' && isAssistantSpeaking && text.trim().length <= 3) {
                 return;
               }
 
@@ -294,19 +366,35 @@ export function useLiveAudioCall() {
                 const list = [...current.transcripts];
                 const last = list[list.length - 1];
                 if (last && last.speaker === speaker) {
+                  const updatedText = mergeStreamingText(last.text, text);
+                  if (updatedText === last.text) {
+                    return current;
+                  }
                   list[list.length - 1] = {
                     ...last,
-                    text: mergeStreamingText(last.text, text),
+                    text: updatedText,
                     timestamp: Date.now(),
                   };
                   return { ...current, transcripts: list, activeSpeaker: speaker };
                 }
+
+                // Speaker changed: finalize and trim previous speaker's message
+                if (last && last.speaker !== speaker) {
+                  const trimmedPrev = last.text.trim();
+                  if (trimmedPrev !== last.text) {
+                    list[list.length - 1] = { ...last, text: trimmedPrev };
+                  }
+                }
+
+                const initialText = text.trimStart();
+                if (!initialText.trim()) return current;
+
                 return {
                   ...current,
                   activeSpeaker: speaker,
                   transcripts: [
                     ...list.slice(-49),
-                    { id: crypto.randomUUID(), speaker, text: cleaned, timestamp: Date.now() },
+                    { id: crypto.randomUUID(), speaker, text: initialText, timestamp: Date.now() },
                   ],
                 };
               });
@@ -320,7 +408,18 @@ export function useLiveAudioCall() {
               }));
             },
             onTurnComplete: () => {
-              setState((c) => ({ ...c, activeSpeaker: 'idle' }));
+              setState((c) => {
+                const list = [...c.transcripts];
+                if (list.length > 0) {
+                  const last = list[list.length - 1];
+                  const trimmed = last.text.trim();
+                  if (trimmed !== last.text) {
+                    list[list.length - 1] = { ...last, text: trimmed };
+                    return { ...c, transcripts: list, activeSpeaker: 'idle' };
+                  }
+                }
+                return { ...c, activeSpeaker: 'idle' };
+              });
             },
             onError: () => {
               stopDurationTimer();
