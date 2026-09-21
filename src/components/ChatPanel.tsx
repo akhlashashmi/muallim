@@ -434,26 +434,28 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               />
 
               <div className="chatgpt-composer-actions">
-                <button
-                  type="button"
-                  className="composer-call-btn"
-                  onClick={onStartCall}
-                  title="Start live voice practice session"
-                  aria-label="Start live voice practice session"
-                  disabled={callStatus === 'connecting'}
-                >
-                  {callStatus === 'connecting' ? (
-                    <>
-                      <Loader2 size={15} className="spin text-brand" />
-                      <span className="composer-call-btn-text">Connecting…</span>
-                    </>
-                  ) : (
-                    <>
-                      <PhoneCall size={15} className="composer-call-icon" />
-                      <span className="composer-call-btn-text">Voice Call</span>
-                    </>
-                  )}
-                </button>
+                {mode === 'learning' && (
+                  <button
+                    type="button"
+                    className="composer-call-btn"
+                    onClick={onStartCall}
+                    title="Start live voice practice session"
+                    aria-label="Start live voice practice session"
+                    disabled={callStatus === 'connecting'}
+                  >
+                    {callStatus === 'connecting' ? (
+                      <>
+                        <Loader2 size={15} className="spin text-brand" />
+                        <span className="composer-call-btn-text">Connecting…</span>
+                      </>
+                    ) : (
+                      <>
+                        <PhoneCall size={15} className="composer-call-icon" />
+                        <span className="composer-call-btn-text">Voice Call</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <button
                   type="submit"

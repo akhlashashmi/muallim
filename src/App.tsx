@@ -685,6 +685,9 @@ export default function App() {
   }, [callState.transcripts, isCallActive, activeMode, studentProfile]);
 
   const handleStartCall = async () => {
+    if (activeMode !== 'learning') {
+      return;
+    }
     if (!settings.apiKey.trim()) {
       setActiveView('settings');
       return;
