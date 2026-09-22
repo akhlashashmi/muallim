@@ -255,13 +255,16 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         <div className="chatgpt-header-side chatgpt-header-side--right" />
       </header>
 
+      {/* Pinned Compact Assessment Progress Bar (stays pinned on top when scrolling) */}
+      {hasActiveAssessmentSession && activeAssessmentSession && messages.length > 0 && (
+        <div className="assessment-progress-pinned-bar">
+          <AssessmentProgressBar session={activeAssessmentSession} />
+        </div>
+      )}
+
       {/* ── Main Conversation Body ── */}
       <main className="chatgpt-scroll-area" ref={scrollRef}>
         <div className="chatgpt-conversation-container">
-          {/* Assessment progress bar (shown above messages when session is active) */}
-          {hasActiveAssessmentSession && activeAssessmentSession && messages.length > 0 && (
-            <AssessmentProgressBar session={activeAssessmentSession} />
-          )}
 
           {messages.length === 0 ? (
             <div className="chatgpt-empty-view">
@@ -457,32 +460,6 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                                 />
                               )}
 
-                              {/* Inline Next Step prompt beneath the latest evaluation card */}
-                              {isAssessmentMode &&
-                                idx === messages.length - 1 &&
-                                showAssessmentNextBtn &&
-                                onAdvanceAssessmentSlot && (
-                                  <div className="inline-assessment-next-bar">
-                                    <div className="inline-next-info">
-                                      <span className="inline-next-title">
-                                        Scenario {assessmentProgress ? assessmentProgress.completed : 1} of 15 Evaluated
-                                      </span>
-                                      <span className="inline-next-desc">
-                                        Review your feedback above, then click Next Step to proceed to the next scenario.
-                                      </span>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      className="inline-assessment-next-btn"
-                                      onClick={onAdvanceAssessmentSlot}
-                                      disabled={isSending}
-                                    >
-                                      <span>Next Step</span>
-                                      <ArrowRight size={15} />
-                                    </button>
-                                  </div>
-                                )}
-
                               {/* Action row beneath assistant: only copy icon */}
                               <div className="assistant-action-row">
                                 {msg.text && (
@@ -539,31 +516,24 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
         )}
 
-        {/* Assessment mode: Dedicated Next Step dock when waiting to advance */}
-        {showAssessmentNextBtn && onAdvanceAssessmentSlot ? (
-          <div className="assessment-next-step-dock">
-            <div className="assessment-next-step-card">
-              <div className="assessment-next-step-info">
-                <span className="assessment-next-step-badge">
-                  Step {assessmentProgress ? assessmentProgress.completed : 1} of 15 Evaluated
-                </span>
-                <span className="assessment-next-step-sub">
-                  Continue to Scenario {assessmentProgress ? assessmentProgress.completed + 1 : 2}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="assessment-next-step-btn"
-                onClick={onAdvanceAssessmentSlot}
-                disabled={isSending}
-                id="assessment-next-step-btn"
-              >
-                <span>Next Step</span>
-                <ArrowRight size={17} />
-              </button>
-            </div>
+        {/* Assessment mode: Next Scenario button (matches learning mode pill exactly) */}
+        {isAssessmentMode && showAssessmentNextBtn && onAdvanceAssessmentSlot && !isCallActive && (
+          <div className="chatgpt-next-scenario-bar">
+            <button
+              type="button"
+              className="chatgpt-next-scenario-btn"
+              onClick={onAdvanceAssessmentSlot}
+              disabled={isSending}
+              title="Proceed to next scenario"
+            >
+              <span>Next Scenario</span>
+              <ArrowRight size={13} />
+            </button>
           </div>
-        ) : !isCallActive && !assessmentSessionComplete ? (
+        )}
+
+        {/* Text field and controls */}
+        {!isCallActive && !assessmentSessionComplete && (
           <div className="chatgpt-input-dock">
             <form className="chatgpt-composer-box" onSubmit={handleSubmit}>
               <textarea
@@ -572,7 +542,9 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 className="chatgpt-composer-textarea"
                 placeholder={
                   isAssessmentMode && hasActiveAssessmentSession
-                    ? `Respond to the scenario in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'}…`
+                    ? showAssessmentNextBtn
+                      ? 'Click "Next Scenario" above to proceed to the next prompt…'
+                      : `Respond to the scenario in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'}…`
                     : messages.length === 0
                       ? 'Ask anything or pick a speech act above to begin practice…'
                       : `Reply in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'} with appropriate pragmatic register…`
@@ -621,7 +593,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               </div>
             </form>
           </div>
-        ) : null}
+        )}
       </footer>
     </section>
   );

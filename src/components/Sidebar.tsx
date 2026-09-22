@@ -272,30 +272,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span>Return to Chat</span>
           </a>
         ) : (
-          <div className="sidebar-dock-actions">
-            <a
-              href="/admin/research-data"
-              className="sidebar-settings-link-btn sidebar-research-btn"
-              onClick={(e) => {
-                handleLinkClick(e, '/admin/research-data', () => onViewChange('admin'));
-              }}
-              title="Pragmatics Empirical Research Portal"
-            >
-              <Database size={16} />
-              <span>Research Portal</span>
-            </a>
-            <a
-              href={getSettingsPath(settingsSection)}
-              className="sidebar-settings-link-btn"
-              onClick={(e) => {
-                handleLinkClick(e, getSettingsPath(settingsSection), () => onViewChange('settings'));
-              }}
-              title="Settings"
-            >
-              <Settings size={16} />
-              <span>Settings</span>
-            </a>
-          </div>
+          <a
+            href={getSettingsPath(settingsSection)}
+            className="sidebar-settings-link-btn"
+            onClick={(e) => {
+              handleLinkClick(e, getSettingsPath(settingsSection), () => onViewChange('settings'));
+            }}
+            title="Settings"
+          >
+            <Settings size={16} />
+            <span>Settings</span>
+          </a>
         )}
       </div>
     </aside>

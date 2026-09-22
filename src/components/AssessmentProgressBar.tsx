@@ -14,20 +14,18 @@ const ACT_COLORS: Record<string, { accent: string; soft: string; label: string }
 
 export const AssessmentProgressBar: React.FC<AssessmentProgressBarProps> = ({ session }) => {
   const progress = getSessionProgress(session);
-  const totalSlots = session.slots.length;
 
   return (
-    <div className="assessment-progress-bar">
+    <div className="assessment-progress-bar assessment-progress-bar--compact">
       <div className="assessment-progress-info">
-        <span className="assessment-progress-label">
+        <div className="assessment-progress-label">
           {progress.isComplete ? (
             <span className="assessment-progress-complete-badge">✓ Session Complete</span>
           ) : (
             <>
-              Scenario{' '}
-              <strong>{progress.completed + 1}</strong>
-              {' '}of{' '}
-              <strong>{progress.total}</strong>
+              <span className="progress-step-text">
+                Scenario <strong>{progress.completed + 1}</strong> of <strong>{progress.total}</strong>
+              </span>
               <span className="assessment-progress-separator">·</span>
               <span
                 className="assessment-progress-act-badge"
@@ -36,16 +34,22 @@ export const AssessmentProgressBar: React.FC<AssessmentProgressBarProps> = ({ se
                   color: ACT_COLORS[progress.currentAct || 'request']?.accent,
                 }}
               >
-                {progress.currentActLabel} {progress.currentScenarioInAct}/5
+                {progress.currentActLabel} ({progress.currentScenarioInAct}/5)
               </span>
             </>
           )}
-        </span>
+        </div>
         <span className="assessment-progress-pct">{progress.percentage}%</span>
       </div>
 
-      {/* Segmented progress track */}
-      <div className="assessment-progress-track" role="progressbar" aria-valuenow={progress.completed} aria-valuemin={0} aria-valuemax={progress.total}>
+      {/* Sleek Segmented Track */}
+      <div
+        className="assessment-progress-track"
+        role="progressbar"
+        aria-valuenow={progress.completed}
+        aria-valuemin={0}
+        aria-valuemax={progress.total}
+      >
         {session.slots.map((slot, idx) => {
           const act = slot.speechAct;
           const color = ACT_COLORS[act] || ACT_COLORS.request;
@@ -68,13 +72,6 @@ export const AssessmentProgressBar: React.FC<AssessmentProgressBarProps> = ({ se
             />
           );
         })}
-      </div>
-
-      {/* Act group labels */}
-      <div className="assessment-progress-act-labels">
-        <span className="act-group-label" style={{ color: ACT_COLORS.request.accent }}>Request (1–5)</span>
-        <span className="act-group-label" style={{ color: ACT_COLORS.refusal.accent }}>Refusal (6–10)</span>
-        <span className="act-group-label" style={{ color: ACT_COLORS.apology.accent }}>Apology (11–15)</span>
       </div>
     </div>
   );

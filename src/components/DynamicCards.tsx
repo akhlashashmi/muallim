@@ -164,34 +164,28 @@ export const ScenarioCard: React.FC<{
             <span>{scenario.relationship}</span>
           </span>
         )}
-        <span className="meta-chip meta-chip--tone">
-          <Target size={11} />
-          <span>{toneLabel}</span>
-        </span>
+        {scenario.powerDistance && (
+          <span className="meta-chip meta-chip--tone">
+            <Target size={11} />
+            <span>{toneLabel}</span>
+          </span>
+        )}
       </div>
 
-      {/* Lead context sentence if separate from description */}
-      {isContextSentence && (
-        <div className="scenario-context-callout">
-          <p>{scenario.context}</p>
-        </div>
-      )}
+      {/* Primary Hero: Scenario Narrative / Situation */}
+      <div className="scenario-narrative-card">
+        <p className="scenario-narrative-text">{scenario.description}</p>
+      </div>
 
-      {/* Description */}
-      <p className="scenario-description">{scenario.description}</p>
-
-      {/* Task callout */}
+      {/* Natural prompt question — clean and integrated without stealing visual hierarchy */}
       <div
-        className="scenario-prompt-box"
+        className="scenario-prompt-inline"
         onClick={() => onSelectPrompt?.(scenario.promptQuestion)}
         role="button"
         tabIndex={0}
-        title="Click to respond"
+        title="Click to focus input"
       >
-        <div className="scenario-prompt-eyebrow">
-          <Sparkles size={12} style={{ color: meta.accent }} />
-          <span>Your Task</span>
-        </div>
+        <span className="scenario-prompt-glyph">💬</span>
         <p className="scenario-prompt-question">{scenario.promptQuestion}</p>
       </div>
 

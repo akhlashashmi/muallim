@@ -1370,6 +1370,19 @@ export default function App() {
     );
   }
 
+  if (activeView === 'admin') {
+    return (
+      <div className="admin-standalone-wrapper">
+        <AdminResearchDataPage
+          onBackToApp={() => {
+            handleViewChange('chat');
+            navigateTo(getChatPath(activeMode, activeSessionId || undefined));
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="app-root">
       <Sidebar
@@ -1404,13 +1417,7 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'admin' ? (
-          <AdminResearchDataPage
-            onBackToApp={() => {
-              handleViewChange('chat');
-            }}
-          />
-        ) : activeView === 'settings' ? (
+        {activeView === 'settings' ? (
           <SettingsPage
             activeSection={settingsSection}
             onSelectSection={handleSelectSettingsSection}

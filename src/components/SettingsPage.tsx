@@ -18,7 +18,6 @@ import {
   Sparkles,
   Sliders,
   Database,
-  FileText,
   Search,
   X,
   SearchX,
@@ -40,7 +39,6 @@ import {
   clearAllChatHistory,
 } from '../lib/research-data';
 import { getAllAssessmentSessions } from '../lib/assessment-session';
-import { downloadAdminExport } from '../lib/cloud-client';
 
 type SettingsPageProps = {
   activeSection?: SettingsSection;
@@ -1017,82 +1015,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </button>
                   </div>
 
-                  <div className="clean-setting-row" id="setting-row-admin-portal" style={{ background: '#f8fafc', borderRadius: 8, padding: '14px 16px', border: '1px solid #e2e8f0' }}>
-                    <div className="setting-info">
-                      <span className="setting-label" style={{ color: '#4f46e5', fontWeight: 700 }}>
-                        Unified Admin Research Portal & Transcripts
-                      </span>
-                      <span className="setting-hint">
-                        Explore all participant dialogue turns, copy participant hashes, inspect rubric notes, and download transcripts
-                      </span>
-                    </div>
-                    <a
-                      href="/admin/research-data"
-                      className="clean-btn clean-btn--primary"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        window.history.pushState(null, '', '/admin/research-data');
-                        window.dispatchEvent(new PopStateEvent('popstate'));
-                      }}
-                    >
-                      <Database size={15} />
-                      <span>Open Research Portal</span>
-                    </a>
-                  </div>
 
-                  <div className="clean-setting-row" id="setting-row-cloudflare-transcripts">
-                    <div className="setting-info">
-                      <span className="setting-label">Cloudflare D1 Formatted Dialogue Transcripts (Admin)</span>
-                      <span className="setting-hint">
-                        Download readable qualitative conversation logs with prompts, responses, and AI evaluations
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="clean-btn clean-btn--secondary"
-                      onClick={() => downloadAdminExport('transcripts', 'md')}
-                      title="Download central Cloudflare D1 dialogue transcripts"
-                    >
-                      <FileText size={15} />
-                      <span>D1 Transcripts (.md)</span>
-                    </button>
-                  </div>
-
-                  <div className="clean-setting-row" id="setting-row-cloudflare-sessions">
-                    <div className="setting-info">
-                      <span className="setting-label">Cloudflare D1 Central Study Sessions (Admin)</span>
-                      <span className="setting-hint">
-                        Download longitudinal progress summaries for all students across the entire research study
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="clean-btn clean-btn--secondary"
-                      onClick={() => downloadAdminExport('sessions', 'csv')}
-                      title="Download central Cloudflare D1 dataset of all sessions"
-                    >
-                      <FileSpreadsheet size={15} />
-                      <span>D1 All Sessions CSV</span>
-                    </button>
-                  </div>
-
-                  <div className="clean-setting-row" id="setting-row-cloudflare-slots">
-                    <div className="setting-info">
-                      <span className="setting-label">Cloudflare D1 Central Utterances & Feedback (Admin)</span>
-                      <span className="setting-hint">
-                        Download all 15-scenario utterances, pragmatic ratings, and AI model answers for all participants
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="clean-btn clean-btn--secondary"
-                      onClick={() => downloadAdminExport('slots', 'csv')}
-                      title="Download central Cloudflare D1 dataset of all scenario responses"
-                    >
-                      <FileSpreadsheet size={15} />
-                      <span>D1 All Utterances CSV</span>
-                    </button>
-                  </div>
 
                   <div className="clean-setting-row" id="setting-row-clearcache">
                     <div className="setting-info">
