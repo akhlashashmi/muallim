@@ -5,9 +5,21 @@ export default defineConfig({
     server: {
         port: 3002,
         strictPort: false,
+        proxy: {
+            '/api': {
+                target: 'http://localhost:8787',
+                changeOrigin: true,
+            },
+        },
     },
     preview: {
         port: 3002,
         strictPort: false,
+        proxy: {
+            '/api': {
+                target: 'http://localhost:8787',
+                changeOrigin: true,
+            },
+        },
     },
 });

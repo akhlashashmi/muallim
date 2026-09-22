@@ -12,6 +12,9 @@ import {
   Copy,
   Check,
   RotateCcw,
+  ArrowRight,
+  Play,
+  AlertCircle,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import type {
@@ -19,9 +22,13 @@ import type {
   SpeechAct,
   CallStatus,
   DifficultyLevel,
+  AssessmentSession,
 } from '../types/api';
 import { formatMarkdownResponse } from '../lib/markdown-utils';
 import { ScenarioCard, TeachingBlock, EvaluationCard } from './DynamicCards';
+import { AssessmentProgressBar } from './AssessmentProgressBar';
+import { SessionSummaryCard } from './SessionSummaryCard';
+import { isSessionComplete, getSessionProgress } from '../lib/assessment-session';
 
 type ChatPanelProps = {
   mode: 'learning' | 'assessment';
@@ -47,6 +54,11 @@ type ChatPanelProps = {
   onToggleMute: () => void;
   onNextScenario?: () => void;
   teachingLanguage?: 'english' | 'urdu';
+  /* Assessment session props */
+  activeAssessmentSession?: AssessmentSession | null;
+  onStartAssessmentSession?: () => void;
+  onAdvanceAssessmentSlot?: () => void;
+  onRetryMessage?: (failedMessageId: string) => void;
 };
 
 const SPEECH_ACT_OPTIONS: Array<{
@@ -107,6 +119,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   onEndCall,
   onToggleMute,
   onNextScenario,
+  activeAssessmentSession,
+  onStartAssessmentSession,
+  onAdvanceAssessmentSlot,
+  onRetryMessage,
 }) => {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -181,6 +197,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     !lastAssistantMessage.failed &&
     messages[messages.length - 1].role === 'assistant';
 
+  // Assessment session state
+  const isAssessmentMode = mode === 'assessment';
+  const hasActiveAssessmentSession = isAssessmentMode && !!activeAssessmentSession;
+  const assessmentSessionComplete = hasActiveAssessmentSession && isSessionComplete(activeAssessmentSession!);
+  const assessmentProgress = hasActiveAssessmentSession ? getSessionProgress(activeAssessmentSession!) : null;
+
+  // In assessment mode, "next scenario" means advancing the structured session slot
+  const showAssessmentNextBtn =
+    isAssessmentMode &&
+    hasActiveAssessmentSession &&
+    !assessmentSessionComplete &&
+    awaitingResponse &&
+    !isCallActive &&
+    !!lastAssistantMessage?.evaluation;
+
   return (
     <section className="chat-panel-root" aria-label="ChatGPT-style Pragmatics Workspace">
       {/* ── Top Header (Centered Mode Switcher) ── */}
@@ -224,6 +255,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       {/* ── Main Conversation Body ── */}
       <main className="chatgpt-scroll-area" ref={scrollRef}>
         <div className="chatgpt-conversation-container">
+          {/* Assessment progress bar (shown above messages when session is active) */}
+          {hasActiveAssessmentSession && activeAssessmentSession && messages.length > 0 && (
+            <AssessmentProgressBar session={activeAssessmentSession} />
+          )}
+
           {messages.length === 0 ? (
             <div className="chatgpt-empty-view">
               <div className="chatgpt-empty-hero">
@@ -231,36 +267,70 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                   <Sparkles size={28} />
                 </div>
                 <h1 className="chatgpt-empty-title">
-                  {mode === 'learning'
-                    ? 'What would you like to practice today?'
-                    : 'Select a speech act for evaluation'}
+                  {isAssessmentMode
+                    ? 'Structured Assessment Session'
+                    : 'What would you like to practice today?'}
                 </h1>
                 <p className="chatgpt-empty-desc">
-                  {mode === 'learning'
-                    ? 'Explore contextual nuances of politeness, formality, and directness in Pakistani college scenarios.'
-                    : `Receive an authentic realistic scenario, formulate your response in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'}, and get immediate structured feedback.`}
+                  {isAssessmentMode
+                    ? 'Complete 15 scenarios (5 Request, 5 Refusal, 5 Apology) in one session. Your responses will be evaluated and your progress tracked across sessions.'
+                    : 'Explore contextual nuances of politeness, formality, and directness in Pakistani college scenarios.'}
                 </p>
               </div>
 
-              <div className="chatgpt-prompt-cards-grid">
-                {SPEECH_ACT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.act}
-                    type="button"
-                    className={`chatgpt-prompt-card ${speechAct === opt.act ? 'chatgpt-prompt-card--selected' : ''}`}
-                    onClick={() => onSelectSpeechAct(opt.act)}
-                  >
-                    <div className="prompt-card-icon" style={{ background: opt.soft, color: opt.accent }}>
-                      {opt.icon}
-                    </div>
-                    <div className="prompt-card-text">
-                      <span className="prompt-card-label">{opt.label}</span>
-                      <p className="prompt-card-hint">{opt.promptExample}</p>
-                    </div>
-                    <span className="prompt-card-arrow">→</span>
-                  </button>
-                ))}
-              </div>
+              {isAssessmentMode ? (
+                /* ── Assessment Mode: Start/Resume Session ── */
+                <div className="assessment-start-session-wrap">
+                  <div className="assessment-start-breakdown">
+                    <span className="assessment-start-act-chip" style={{ background: '#ecfdf5', color: '#059669' }}>
+                      📋 5 Request
+                    </span>
+                    <span className="assessment-start-act-chip" style={{ background: '#fffbeb', color: '#d97706' }}>
+                      🛡️ 5 Refusal
+                    </span>
+                    <span className="assessment-start-act-chip" style={{ background: '#fef2f2', color: '#e11d48' }}>
+                      🤝 5 Apology
+                    </span>
+                  </div>
+
+                  <p className="assessment-start-description">
+                    Each scenario will be presented one at a time. Respond in {teachingLanguage === 'urdu' ? 'Urdu' : 'English'}, receive
+                    immediate AI feedback, and move to the next scenario. Your session data is saved for research analysis.
+                  </p>
+
+                  {onStartAssessmentSession && (
+                    <button
+                      type="button"
+                      className="assessment-start-btn"
+                      onClick={onStartAssessmentSession}
+                    >
+                      <Play size={18} />
+                      Start Assessment Session
+                    </button>
+                  )}
+                </div>
+              ) : (
+                /* ── Learning Mode: Speech Act Cards ── */
+                <div className="chatgpt-prompt-cards-grid">
+                  {SPEECH_ACT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.act}
+                      type="button"
+                      className={`chatgpt-prompt-card ${speechAct === opt.act ? 'chatgpt-prompt-card--selected' : ''}`}
+                      onClick={() => onSelectSpeechAct(opt.act)}
+                    >
+                      <div className="prompt-card-icon" style={{ background: opt.soft, color: opt.accent }}>
+                        {opt.icon}
+                      </div>
+                      <div className="prompt-card-text">
+                        <span className="prompt-card-label">{opt.label}</span>
+                        <p className="prompt-card-hint">{opt.promptExample}</p>
+                      </div>
+                      <span className="prompt-card-arrow">→</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <div className="chatgpt-message-stream">
@@ -356,6 +426,26 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                                 />
                               ) : null}
 
+                              {/* Error state with zero-loss Retry button */}
+                              {msg.failed && onRetryMessage && (
+                                <div className="chatgpt-error-retry-card">
+                                  <div className="error-retry-info">
+                                    <AlertCircle size={16} />
+                                    <span>Evaluation could not be completed. Your answer was safely preserved.</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="error-retry-btn"
+                                    onClick={() => onRetryMessage(msg.id)}
+                                    disabled={isSending}
+                                    title="Click to re-attempt evaluation without losing your response"
+                                  >
+                                    <RotateCcw size={13} />
+                                    <span>Retry Evaluation</span>
+                                  </button>
+                                </div>
+                              )}
+
                               {/* Structured evaluation */}
                               {msg.evaluation && (
                                 <EvaluationCard
@@ -392,13 +482,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               })}
             </div>
           )}
+
+          {/* Session Summary Card — shown when all 15 assessment scenarios are completed */}
+          {assessmentSessionComplete && activeAssessmentSession && (
+            <SessionSummaryCard
+              session={activeAssessmentSession}
+              onStartNewSession={onStartAssessmentSession}
+            />
+          )}
         </div>
       </main>
 
       {/* ── Bottom Floating Composer & Floating Actions ── */}
       <footer className="chatgpt-composer-wrapper">
-        {/* Floating Next Scenario Chip (Clean Standalone Pill, Zero Background Bar) */}
-        {messages.length > 0 && onNextScenario && awaitingResponse && !isCallActive && (
+        {/* Learning mode: Try another scenario chip */}
+        {!isAssessmentMode && messages.length > 0 && onNextScenario && awaitingResponse && !isCallActive && (
           <div className="chatgpt-next-scenario-bar">
             <button
               type="button"
@@ -412,8 +510,23 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
         )}
 
-        {/* Text field and controls with opaque background when call is not active */}
-        {!isCallActive && (
+        {/* Assessment mode: Next Scenario button (advances to next slot) */}
+        {showAssessmentNextBtn && onAdvanceAssessmentSlot && (
+          <div className="assessment-next-scenario-bar">
+            <button
+              type="button"
+              className="assessment-next-scenario-btn"
+              onClick={onAdvanceAssessmentSlot}
+              disabled={isSending}
+            >
+              Next Scenario
+              <ArrowRight size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* Text field and controls (hidden when assessment session is complete or call is active) */}
+        {!isCallActive && !assessmentSessionComplete && (
           <div className="chatgpt-input-dock">
             <form className="chatgpt-composer-box" onSubmit={handleSubmit}>
               <textarea
@@ -421,9 +534,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 rows={1}
                 className="chatgpt-composer-textarea"
                 placeholder={
-                  messages.length === 0
-                    ? 'Ask anything or pick a speech act above to begin practice…'
-                    : `Reply in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'} with appropriate pragmatic register…`
+                  isAssessmentMode && hasActiveAssessmentSession
+                    ? `Respond to the scenario in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'}…`
+                    : messages.length === 0
+                      ? 'Ask anything or pick a speech act above to begin practice…'
+                      : `Reply in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'} with appropriate pragmatic register…`
                 }
                 value={draft}
                 onChange={handleTextareaChange}

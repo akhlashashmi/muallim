@@ -96,6 +96,82 @@ export type ChatMessage = {
   evaluatedResponse?: string;
 };
 
+/* ── Structured Assessment Session (15 scenarios) ── */
+
+export type AssessmentSlotStatus = 'pending' | 'active' | 'completed';
+export type AssessmentSessionStatus = 'in_progress' | 'completed' | 'abandoned';
+
+/** Standardized Turn Scenario structure */
+export type AssessmentTurnScenario = {
+  id: string;
+  speechAct: SpeechAct;
+  level: DifficultyLevel;
+  title: string;
+  description: string;
+  context: string;
+  promptQuestion: string;
+  attempted: boolean;
+  score?: number;
+};
+
+/** Standardized Turn Feedback structure */
+export type AssessmentTurnFeedback = {
+  score: number;
+  rating: Rating;
+  summary: string;
+  strengths: string[];
+  improvements: string[];
+  modelResponse: string;
+  dimensions?: PragmaticDimension[];
+};
+
+/** Standardized { scenario, response, feedback } turn representation */
+export type AssessmentTurn = {
+  slotIndex: number;
+  scenario: AssessmentTurnScenario;
+  response: string;
+  feedback?: AssessmentTurnFeedback;
+  responseTimeMs?: number;
+  timestamp: string;
+};
+
+/** A single assessment scenario slot within a session */
+export type AssessmentScenarioSlot = {
+  slotIndex: number;
+  speechAct: SpeechAct;
+  scenarioId: string;
+  scenarioTitle: string;
+  scenarioDescription: string;
+  scenarioContext: string;
+  scenarioPromptQuestion: string;
+  status: AssessmentSlotStatus;
+  studentResponse?: string;
+  evaluation?: EvaluationPayload;
+  responseTimestamp?: string;
+  responseTimeMs?: number;
+};
+
+/** The complete assessment session (15 scenarios) */
+export type AssessmentSession = {
+  id: string;
+  studentId: string;
+  userEmail?: string;
+  studentName?: string;
+  sessionNumber: number;
+  difficultyLevel: DifficultyLevel;
+  status: AssessmentSessionStatus;
+  slots: AssessmentScenarioSlot[];
+  currentSlotIndex: number;
+  startedAt: string;
+  completedAt?: string;
+  totalScore?: number;
+  maxPossibleScore: number;
+  averageScore?: number;
+  requestAvgScore?: number;
+  refusalAvgScore?: number;
+  apologyAvgScore?: number;
+};
+
 /* ── Research Data ── */
 
 export type ResearchLogEntry = {
@@ -120,6 +196,12 @@ export type ResearchLogEntry = {
   timestamp: string;
   promptVersion: string;
   evaluationModel: string;
+  /** Assessment session fields (only populated for assessment mode) */
+  assessmentSessionId?: string;
+  sessionNumber?: number;
+  slotIndex?: number;
+  scenarioId?: string;
+  responseTimeMs?: number;
 };
 
 export type HistorySession = {

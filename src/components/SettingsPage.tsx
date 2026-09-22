@@ -32,10 +32,14 @@ import { validateApiKey, EVALUATION_MODELS, DEFAULT_CHAT_MODEL } from '../lib/ge
 import {
   exportResearchDataToCsv,
   exportResearchDataToJson,
+  exportAssessmentSessionsToCsv,
+  exportAssessmentSlotsToCsv,
   getSavedResearchLogs,
   getSavedChatHistory,
   clearAllChatHistory,
 } from '../lib/research-data';
+import { getAllAssessmentSessions } from '../lib/assessment-session';
+import { downloadAdminExport } from '../lib/cloud-client';
 
 type SettingsPageProps = {
   activeSection?: SettingsSection;
@@ -394,10 +398,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   // Research stats
   const [researchLogsCount, setResearchLogsCount] = useState(0);
   const [chatHistoryCount, setChatHistoryCount] = useState(0);
+  const [assessmentSessionsCount, setAssessmentSessionsCount] = useState(0);
 
   useEffect(() => {
     setResearchLogsCount(getSavedResearchLogs().length);
     setChatHistoryCount(getSavedChatHistory().length);
+    setAssessmentSessionsCount(getAllAssessmentSessions().length);
   }, [activeSection]);
 
   // Filtered search results
@@ -940,7 +946,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <div className="clean-settings-group">
                   <div className="clean-setting-row" id="setting-row-csv">
                     <div className="setting-info">
-                      <span className="setting-label">SPSS CSV Dataset Export</span>
+                      <span className="setting-label">SPSS Interaction Logs CSV</span>
                       <span className="setting-hint">
                         Download raw interaction records ({researchLogsCount} available logs)
                       </span>
@@ -956,21 +962,93 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </button>
                   </div>
 
+                  <div className="clean-setting-row" id="setting-row-assessment-sessions">
+                    <div className="setting-info">
+                      <span className="setting-label">Assessment Sessions Summary CSV</span>
+                      <span className="setting-hint">
+                        Aggregate scores and speech act breakdown per 15-scenario session ({assessmentSessionsCount} sessions)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="clean-btn clean-btn--secondary"
+                      onClick={exportAssessmentSessionsToCsv}
+                      disabled={assessmentSessionsCount === 0}
+                    >
+                      <FileSpreadsheet size={15} />
+                      <span>Sessions Summary CSV</span>
+                    </button>
+                  </div>
+
+                  <div className="clean-setting-row" id="setting-row-assessment-slots">
+                    <div className="setting-info">
+                      <span className="setting-label">Assessment Granular Responses CSV</span>
+                      <span className="setting-hint">
+                        All individual scenario responses (15 per session), rubric scores, and timestamps
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="clean-btn clean-btn--secondary"
+                      onClick={exportAssessmentSlotsToCsv}
+                      disabled={assessmentSessionsCount === 0}
+                    >
+                      <FileSpreadsheet size={15} />
+                      <span>Scenario Responses CSV</span>
+                    </button>
+                  </div>
+
                   <div className="clean-setting-row" id="setting-row-json">
                     <div className="setting-info">
                       <span className="setting-label">Structured JSON Corpus Export</span>
                       <span className="setting-hint">
-                        Complete research dataset with prompt snapshots and model outputs
+                        Complete research dataset with prompt snapshots, model outputs, and assessment sessions
                       </span>
                     </div>
                     <button
                       type="button"
                       className="clean-btn clean-btn--secondary"
                       onClick={exportResearchDataToJson}
-                      disabled={researchLogsCount === 0}
+                      disabled={researchLogsCount === 0 && assessmentSessionsCount === 0}
                     >
                       <FileCode size={15} />
                       <span>Download JSON</span>
+                    </button>
+                  </div>
+
+                  <div className="clean-setting-row" id="setting-row-cloudflare-sessions">
+                    <div className="setting-info">
+                      <span className="setting-label">Cloudflare D1 Central Study Sessions (Admin)</span>
+                      <span className="setting-hint">
+                        Download longitudinal progress summaries for all students across the entire research study
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="clean-btn clean-btn--secondary"
+                      onClick={() => downloadAdminExport('sessions', 'csv')}
+                      title="Download central Cloudflare D1 dataset of all sessions"
+                    >
+                      <FileSpreadsheet size={15} />
+                      <span>D1 All Sessions CSV</span>
+                    </button>
+                  </div>
+
+                  <div className="clean-setting-row" id="setting-row-cloudflare-slots">
+                    <div className="setting-info">
+                      <span className="setting-label">Cloudflare D1 Central Utterances & Feedback (Admin)</span>
+                      <span className="setting-hint">
+                        Download all 15-scenario utterances, pragmatic ratings, and AI model answers for all participants
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="clean-btn clean-btn--secondary"
+                      onClick={() => downloadAdminExport('slots', 'csv')}
+                      title="Download central Cloudflare D1 dataset of all scenario responses"
+                    >
+                      <FileSpreadsheet size={15} />
+                      <span>D1 All Utterances CSV</span>
                     </button>
                   </div>
 

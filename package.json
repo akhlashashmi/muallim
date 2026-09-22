@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite --port 3002",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --port 3002"
+    "build:backend": "tsc -p backend/tsconfig.json --noEmit",
+    "preview": "vite preview --port 3002",
+    "deploy:unified": "npm run build && npx wrangler deploy --config=./backend/wrangler.toml",
+    "d1:create": "npx wrangler d1 create teacher_research_db --config=./backend/wrangler.toml",
+    "d1:migrate": "npx wrangler d1 execute teacher_research_db --remote --file=./backend/schema.sql --config=./backend/wrangler.toml -y"
   },
   "dependencies": {
     "lucide-react": "^1.16.0",

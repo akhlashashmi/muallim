@@ -10,6 +10,7 @@ import type {
   HistorySession,
   SettingsSection,
   ScenarioPayload,
+  AssessmentSession,
 } from './types/api';
 import {
   resolveApiKey,
@@ -38,6 +39,24 @@ import {
   parseEvaluationResponse,
   parseInteractionResponse,
 } from './lib/evaluator';
+import {
+  createAssessmentSession,
+  getActiveSession,
+  getCurrentSlot,
+  submitSlotResponse,
+  saveAssessmentSession,
+  loadAssessmentSession,
+  abandonSession,
+  clearAllAssessmentSessions,
+  isSessionComplete as checkSessionComplete,
+  getSessionProgress,
+} from './lib/assessment-session';
+import {
+  syncAssessmentSessionToCloud,
+  fetchAssessmentSessionsFromCloud,
+  syncConversationToCloud,
+  fetchConversationsFromCloud,
+} from './lib/cloud-client';
 import { useLiveAudioCall } from './hooks/useLiveAudioCall';
 
 import { LoginScreen } from './components/LoginScreen';
@@ -228,17 +247,61 @@ export default function App() {
   const [historySessions, setHistorySessions] = useState<HistorySession[]>(getSavedChatHistory);
 
   const userSessions = useMemo(() => {
+    const activeEmail = (studentProfile.email || '').trim().toLowerCase();
     const activeUser = (studentProfile.studentId || studentProfile.name || '').trim().toLowerCase();
-    if (!activeUser) return historySessions;
+    if (!activeEmail && !activeUser) return historySessions;
     return historySessions.filter((s) => {
       if (!s.studentId) return true;
-      return s.studentId.trim().toLowerCase() === activeUser;
+      const sId = s.studentId.trim().toLowerCase();
+      return sId === activeEmail || sId === activeUser;
     });
   }, [historySessions, studentProfile]);
 
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
   const [isSending, setIsSending] = useState(false);
   const callOriginModeRef = useRef<'learning' | 'assessment' | null>(null);
+
+  // Structured assessment session state
+  const [activeAssessmentSession, setActiveAssessmentSession] = useState<AssessmentSession | null>(
+    () => getActiveSession(studentProfile.studentId, studentProfile.email)
+  );
+  const assessmentSlotStartRef = useRef<number>(0); // timestamp when current slot was shown
+
+  // Fetch central history & in-progress assessment sessions from Cloudflare D1 on mount/email change
+  useEffect(() => {
+    if (!studentProfile.isAuthenticated || !studentProfile.email) return;
+    const email = studentProfile.email;
+    let isCancelled = false;
+
+    async function loadCloudData() {
+      try {
+        const cloudConvs = await fetchConversationsFromCloud(email);
+        if (!isCancelled && cloudConvs.length > 0) {
+          setHistorySessions((prev) => {
+            const map = new Map<string, HistorySession>();
+            cloudConvs.forEach((c) => map.set(c.id, c));
+            prev.forEach((p) => map.set(p.id, p));
+            return Array.from(map.values());
+          });
+        }
+
+        const cloudAssessmentSessions = await fetchAssessmentSessionsFromCloud(email);
+        if (!isCancelled && cloudAssessmentSessions.length > 0) {
+          const inProgress = cloudAssessmentSessions.find((s) => s.status === 'in_progress');
+          if (inProgress) {
+            setActiveAssessmentSession(inProgress);
+          }
+        }
+      } catch {
+        // Fall back seamlessly to local cache
+      }
+    }
+
+    void loadCloudData();
+    return () => {
+      isCancelled = true;
+    };
+  }, [studentProfile.isAuthenticated, studentProfile.email]);
 
   const {
     state: callState,
@@ -507,6 +570,11 @@ export default function App() {
       setHistorySessions(updated);
     }
 
+    if (activeMode === 'assessment' && activeAssessmentSession && activeAssessmentSession.status === 'in_progress') {
+      abandonSession(activeAssessmentSession);
+      setActiveAssessmentSession(null);
+    }
+
     setSessionsByMode((prev) => {
       const next = {
         ...prev,
@@ -591,6 +659,189 @@ export default function App() {
       void handleStartSpeechAct(current.selectedSpeechAct, targetMode);
     }
   };
+
+  /* ── Assessment Session Handlers ── */
+
+  /**
+   * Converts an assessment slot into a ScenarioPayload for rendering.
+   */
+  const slotToScenarioPayload = (slot: NonNullable<ReturnType<typeof getCurrentSlot>>): ScenarioPayload => ({
+    speechAct: slot.speechAct,
+    scenario: {
+      title: slot.scenarioTitle,
+      context: slot.scenarioContext,
+      relationship: 'You → Other',
+      powerDistance: 'medium',
+      imposition: 'medium',
+      description: slot.scenarioDescription,
+      promptQuestion: slot.scenarioPromptQuestion,
+    },
+  });
+
+  /**
+   * Presents an assessment slot as a chat message.
+   */
+  const presentAssessmentSlot = (
+    session: AssessmentSession,
+    slotIdx: number,
+    existingMessages: ChatMessage[]
+  ): ChatMessage[] => {
+    const slot = session.slots[slotIdx];
+    if (!slot) return existingMessages;
+
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const firstName = studentProfile.name.split(' ')[0] || 'there';
+    const progress = getSessionProgress(session);
+    const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
+
+    const scenarioMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: 'assistant',
+      text: `**Scenario ${progress.completed + 1} of ${progress.total}** — ${actLabel} (${progress.currentScenarioInAct}/5)\n\nRead the situation below, ${firstName}, and respond in English as you naturally would.`,
+      scenario: slotToScenarioPayload(slot),
+      timestamp: nowTime,
+    };
+
+    assessmentSlotStartRef.current = Date.now();
+    return [...existingMessages, scenarioMsg];
+  };
+
+  /**
+   * Creates a new structured assessment session (15 scenarios)
+   * and presents the first scenario in the chat.
+   */
+  const handleStartAssessmentSession = () => {
+    if (!settings.apiKey.trim()) {
+      setActiveView('settings');
+      return;
+    }
+
+    const session = createAssessmentSession(
+      studentProfile.studentId,
+      studentProfile.difficultyLevel,
+      studentProfile.email,
+      studentProfile.name
+    );
+    setActiveAssessmentSession(session);
+    void syncAssessmentSessionToCloud(session, studentProfile);
+
+    const sessionId = crypto.randomUUID();
+    navigateTo(getChatPath('assessment', sessionId), true);
+
+    // Present the first scenario
+    const initialMessages = presentAssessmentSlot(session, 0, []);
+
+    setSessionsByMode((prev) => ({
+      ...prev,
+      assessment: {
+        messages: initialMessages,
+        selectedSpeechAct: session.slots[0]?.speechAct || 'request',
+        activeSessionId: sessionId,
+        attemptNumber: 1,
+      },
+    }));
+
+    // Save to history immediately
+    const todayDate = new Date().toLocaleDateString('en-US', {
+      month: 'short', day: 'numeric', year: 'numeric',
+    });
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const initialSession: HistorySession = {
+      id: sessionId,
+      speechAct: session.slots[0]?.speechAct || 'request',
+      mode: 'assessment',
+      scenarioTitle: `Assessment Session #${session.sessionNumber}`,
+      date: todayDate,
+      timestamp: nowTime,
+      difficultyLevel: studentProfile.difficultyLevel,
+      messages: initialMessages,
+      studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
+    };
+    const updated = addSessionToHistory(initialSession);
+    setHistorySessions(updated);
+    void syncConversationToCloud(initialSession, studentProfile);
+  };
+
+  /**
+   * Advances to the next assessment slot after the current one has been evaluated.
+   */
+  const handleAdvanceAssessmentSlot = () => {
+    if (!activeAssessmentSession) return;
+    if (checkSessionComplete(activeAssessmentSession)) return;
+
+    const nextSlotIdx = activeAssessmentSession.currentSlotIndex;
+    const nextSlot = activeAssessmentSession.slots[nextSlotIdx];
+    if (!nextSlot || nextSlot.status === 'completed') return;
+
+    // Sync current session state to Cloudflare D1
+    void syncAssessmentSessionToCloud(activeAssessmentSession, studentProfile);
+
+    // Update the speech act in the mode session
+    setSessionsByMode((prev) => {
+      const current = prev.assessment;
+      const newMessages = presentAssessmentSlot(activeAssessmentSession, nextSlotIdx, current.messages);
+
+      const next = {
+        ...prev,
+        assessment: {
+          ...current,
+          selectedSpeechAct: nextSlot.speechAct,
+          messages: newMessages,
+        },
+      };
+
+      // Also save to history
+      const todayDate = new Date().toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric',
+      });
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const historySession: HistorySession = {
+        id: current.activeSessionId || crypto.randomUUID(),
+        speechAct: nextSlot.speechAct,
+        mode: 'assessment',
+        scenarioTitle: `Assessment Session #${activeAssessmentSession.sessionNumber}`,
+        date: todayDate,
+        timestamp: nowTime,
+        difficultyLevel: studentProfile.difficultyLevel,
+        messages: newMessages,
+        studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
+      };
+      const updatedHistory = addSessionToHistory(historySession);
+      setHistorySessions(updatedHistory);
+      void syncConversationToCloud(historySession, studentProfile);
+
+      try {
+        localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  /**
+   * Resilient Checkpoint Retry: Re-attempts evaluation without losing the student's answer.
+   */
+  const handleRetryEvaluation = (failedMessageId: string) => {
+    const targetMode = activeMode;
+    const current = sessionsByMode[targetMode];
+    const failedIdx = current.messages.findIndex((m) => m.id === failedMessageId);
+    if (failedIdx <= 0) return;
+
+    const userMsg = current.messages[failedIdx - 1];
+    if (!userMsg || userMsg.role !== 'user') return;
+
+    // Remove the failed assistant message from current chat
+    setSessionsByMode((prev) => ({
+      ...prev,
+      [targetMode]: {
+        ...prev[targetMode],
+        messages: prev[targetMode].messages.filter((m) => m.id !== failedMessageId),
+      },
+    }));
+
+    // Re-evaluate with the preserved user text
+    void handleSendMessage(userMsg.text);
+  };
+
 
   /* ── Sync live transcripts into the call's originating mode's messages & history ── */
   useEffect(() => {
@@ -905,8 +1156,30 @@ export default function App() {
         };
       });
 
-      // Adaptive difficulty update
-      if (evaluation.nextDifficulty !== studentProfile.difficultyLevel) {
+      // Assessment session: record slot response
+      let responseTimeMs: number | undefined;
+      let currentSlotIndex: number | undefined;
+      let currentScenarioId: string | undefined;
+      if (targetMode === 'assessment' && activeAssessmentSession) {
+        responseTimeMs = assessmentSlotStartRef.current > 0
+          ? Date.now() - assessmentSlotStartRef.current
+          : undefined;
+        const currentSlot = getCurrentSlot(activeAssessmentSession);
+        currentSlotIndex = currentSlot?.slotIndex;
+        currentScenarioId = currentSlot?.scenarioId;
+
+        const updatedSession = submitSlotResponse(
+          activeAssessmentSession,
+          text,
+          evaluation,
+          responseTimeMs
+        );
+        setActiveAssessmentSession(updatedSession);
+        void syncAssessmentSessionToCloud(updatedSession, studentProfile);
+      }
+
+      // Adaptive difficulty update (only in learning mode — assessment stays fixed)
+      if (targetMode === 'learning' && evaluation.nextDifficulty !== studentProfile.difficultyLevel) {
         updateStudentDifficulty(evaluation.nextDifficulty);
         setStudentProfile((p) => ({ ...p, difficultyLevel: evaluation.nextDifficulty }));
       }
@@ -933,6 +1206,12 @@ export default function App() {
         timestamp: nowTime,
         promptVersion: getPromptVersion(),
         evaluationModel: settings.chatModel,
+        // Assessment-specific fields
+        assessmentSessionId: activeAssessmentSession?.id,
+        sessionNumber: activeAssessmentSession?.sessionNumber,
+        slotIndex: currentSlotIndex,
+        scenarioId: currentScenarioId,
+        responseTimeMs,
       });
 
       // History
@@ -951,10 +1230,11 @@ export default function App() {
           userMsg,
           evaluatedAsstMsg,
         ],
-        studentId: studentProfile.studentId || studentProfile.name,
+        studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
       };
       const updated = addSessionToHistory(newSession);
       setHistorySessions(updated);
+      void syncConversationToCloud(newSession, studentProfile);
     } catch (err) {
       const errorText =
         err instanceof Error ? err.message : 'Unable to evaluate your response.';
@@ -1018,6 +1298,7 @@ export default function App() {
   const handleLogout = () => {
     const out = studentLogout();
     setStudentProfile(out);
+    setActiveAssessmentSession(null);
     try {
       localStorage.removeItem(ACTIVE_SESSIONS_STORAGE_KEY);
     } catch { /* ignore */ }
@@ -1039,6 +1320,7 @@ export default function App() {
       <LoginScreen
         onLoginSuccess={(profile) => {
           setStudentProfile(profile);
+          setActiveAssessmentSession(getActiveSession(profile.studentId, profile.email));
           setHistorySessions(getSavedChatHistory());
           setActiveView('chat');
         }}
@@ -1125,6 +1407,10 @@ export default function App() {
             onEndCall={handleEndCall}
             onToggleMute={toggleMute}
             onNextScenario={messages.length > 0 ? handleNextScenario : undefined}
+            activeAssessmentSession={activeAssessmentSession}
+            onStartAssessmentSession={handleStartAssessmentSession}
+            onAdvanceAssessmentSlot={handleAdvanceAssessmentSlot}
+            onRetryMessage={handleRetryEvaluation}
           />
         )}
 

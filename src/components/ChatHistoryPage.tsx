@@ -14,7 +14,11 @@ import {
   FileCode,
 } from 'lucide-react';
 import type { HistorySession, SpeechAct } from '../types/api';
-import { exportResearchDataToCsv, exportResearchDataToJson } from '../lib/research-data';
+import {
+  exportResearchDataToCsv,
+  exportResearchDataToJson,
+  exportAssessmentSessionsToCsv,
+} from '../lib/research-data';
 import { ScenarioCard, TeachingBlock, EvaluationCard } from './DynamicCards';
 
 type ChatHistoryPageProps = {
@@ -117,6 +121,16 @@ export const ChatHistoryPage: React.FC<ChatHistoryPageProps> = ({ sessions }) =>
           >
             <FileSpreadsheet size={15} />
             <span>Export CSV</span>
+          </button>
+
+          <button
+            type="button"
+            className="research-export-btn research-export-btn--secondary"
+            onClick={exportAssessmentSessionsToCsv}
+            title="Download CSV summary of all 15-scenario assessment sessions"
+          >
+            <FileSpreadsheet size={15} />
+            <span>Sessions CSV</span>
           </button>
 
           <button

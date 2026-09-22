@@ -16,3 +16,10 @@ dist
 Thumbs.db
 .vscode/
 .idea/
+
+# TypeScript Build Cache
+*.tsbuildinfo
+
+# Cloudflare Wrangler Cache
+.wrangler/
+backend/.wrangler/
