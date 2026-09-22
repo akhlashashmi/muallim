@@ -1,142 +1,277 @@
-# 🌟 Stateless Teacher Assistant
+# 🎓 AI-Muallim: AI Speech Acts Pragmatics Learning & Research Platform
 
-> **100% Serverless, Client-Side Kindergarten & Primary School Teacher Assistant powered by Google Gemini.**  
-> Hostable for free on **Firebase Hosting, Netlify, Cloudflare Pages, GitHub Pages, or Vercel** with **zero backend server required!**
-
----
-
-## ✨ Features
-
-- **Direct-to-Gemini Architecture**:
-  - **Text Chat**: Uses direct browser-to-cloud `fetch` calls to Gemini REST API (`gemini-2.5-flash`).
-  - **Live Voice Classroom**: Uses direct browser-to-cloud WebSockets to the Gemini Multimodal Live API (`gemini-2.0-flash-exp`) for real-time audio interaction.
-- **Teacher Personas**:
-  - **Miss Sparkle** (Female Teacher): Nurturing, warm, cheerful (`she/her`) with female voice (`Aoede` / `Kore`).
-  - **Mr. Oliver** (Male Teacher): Energetic, friendly, adventurous (`he/him`) with male voice (`Puck` / `Fenrir`).
-  - **Strict Anti-AI Identity**: Assistant genuinely portrays itself as a real schoolteacher and never admits to being an AI or computer.
-- **Curriculum Levels**:
-  - **Kindergarten (Ages 4–6)**: ABCs, phonics, counting 1–20, animal sounds, colors, shapes, nursery rhymes.
-  - **Primary School (Ages 6–10)**: Concept explanations, science wonders, math mysteries, reading comprehension.
-- **Mature Desktop UI Layout**:
-  - Left navigation sidebar with star mascot, helper card, and "Call Your Teacher" button.
-  - Formatted **Markdown** rendering for rich educational stories and bullet points.
-  - Interactive voice orb with audio visualization.
-  - Dedicated **Settings** page for persona, grade level, voice, and API key management.
+> **An empirical research and educational platform investigating AI chatbot-based pragmatic competence learning for college students.**  
+> Powered by **React 19**, **Google Gemini**, **Cloudflare Workers (with Static Assets)**, and **Cloudflare D1 (Serverless SQLite)**.
 
 ---
 
-## 🚀 Local Development
+## 🌟 Overview & Research Scope
 
-```cmd
-# 1. Navigate to the project directory
-cd stateless-teacher
+**AI-Muallim** is designed specifically for college students (Intermediate / College level in Pakistan) to teach and assess pragmatic language competence across three core speech acts:
 
-# 2. Install dependencies
+1. **Request** (e.g., asking a classmate for lecture notes, requesting an extension from a professor, asking for assistance)
+2. **Refusal** (e.g., politely declining a friend's weekend invitation, refusing a request that conflicts with study duties)
+3. **Apology** (e.g., apologizing for arriving late to class, making amends for misplaced materials)
+
+The platform distinguishes grammatical correctness from **pragmatic appropriateness**, accepting valid stylistic alternatives while evaluating directness, imposition, politeness strategies, and social distance.
+
+---
+
+## 🚀 Key Features
+
+### 1. Interactive Learning Mode
+- Context-sensitive explanations of politeness, directness, formality, and imposition.
+- Realistic scenarios drawn from collegiate academic and social life.
+- Multi-turn guided dialogue with an adaptive, supportive language tutor.
+- Contextual strategy hints and exemplary model responses.
+
+### 2. Strict 15-Scenario Assessment Session
+- Standardized, repeatable assessment structure: **5 Request**, **5 Refusal**, and **5 Apology** scenarios.
+- Deterministic 45-scenario bank eliminating AI timeouts or generation failures mid-session.
+- Instant per-turn checkpointing to Cloudflare D1: if a student refreshes or experiences a power interruption, progress resumes at the exact scenario.
+- **Zero-Loss Retry Mechanism**: Failed evaluations can be retried with one click without losing the student's typed response.
+
+### 3. Standardized Turn Data Architecture
+Every interaction turn is structured consistently for downstream statistical processing:
+```json
+[
+  {
+    "scenario": {
+      "id": "req-b-1",
+      "speechAct": "request",
+      "level": "intermediate",
+      "title": "Borrowing class notes scenario",
+      "description": "You missed Tuesday's Chemistry lecture...",
+      "context": "Informal / Peer (Low social distance, equal status)",
+      "promptQuestion": "How would you ask your classmate in polite English?",
+      "attempted": true,
+      "score": 8.5
+    },
+    "response": "Could you please lend me your chemistry notes for fifteen minutes to copy the formulas?",
+    "feedback": {
+      "score": 8.5,
+      "rating": "Excellent",
+      "summary": "Polite inquiry with appropriate imposition softening and clear timeframe.",
+      "strengths": ["Clear grounder explaining reason", "Polite modal verb 'Could you'"],
+      "improvements": ["Consider adding an expression of gratitude at the end"],
+      "modelResponse": "Could I please borrow your chemistry notes for a few minutes to copy today's formulas?"
+    }
+  }
+]
+```
+
+### 4. Real-Time Audio Calling
+- Full-duplex conversational voice practice powered by the Gemini Multimodal Live API.
+- Integrated waveform audio visualizer and microphone management.
+- Audio errors are non-destructive and preserve ongoing conversation state.
+
+### 5. Researcher & Teacher Data Exports
+- Integrated one-click dataset exports in **Settings -> Research Datasets**:
+  - **D1 All Sessions CSV**: Student emails, session numbers, speech-act sub-scores, and overall averages.
+  - **D1 All Utterances CSV**: Granular slot-by-slot responses, AI evaluation summaries, response latencies, and rubric ratings ready for SPSS, R, and Excel.
+
+---
+
+## 🛠️ Architecture: Unified Worker + D1 Backend
+
+The entire application—**both the React Frontend UI and the Serverless Backend API**—is deployed onto a single **Cloudflare Worker** using **Workers Static Assets**:
+
+```text
+                                 ┌────────────────────────────────────────────────────────┐
+                                 │                Cloudflare Global Network               │
+                                 │                                                        │
+Student / Teacher Browser ───────┼──> https://serverless-teacher.<subdomain>.workers.dev  │
+                                 │                                                        │
+                                 │   ├── Web Page / Assets (/) ──> Static CDN Cache       │
+                                 │   │                             (React 19 SPA)         │
+                                 │   │                                                    │
+                                 │   └── API Calls (/api/*)   ──> Worker Handler          │
+                                 │                                 │                      │
+                                 │                                 └──> Cloudflare D1 DB  │
+                                 │                                      (SQLite Storage)  │
+                                 └────────────────────────────────────────────────────────┘
+```
+
+- **Single Domain**: Zero CORS issues; relative `/api/...` calls work seamlessly out of the box.
+- **High Availability**: Global edge caching delivers near-instant page loads.
+- **Offline Resilient**: Client buffers failed database writes in `localStorage` and auto-flushes them upon reconnection.
+
+---
+
+## 📖 Deployment Guide: Deploy to Cloudflare from Scratch
+
+Follow these step-by-step instructions to deploy the complete application and database from scratch.
+
+### Prerequisites
+1. **Node.js**: Version 18 or newer installed on your machine.
+2. **Cloudflare Account**: A free account at [cloudflare.com](https://dash.cloudflare.com/).
+
+---
+
+### Step 1: Clone Repository & Install Dependencies
+```bash
+git clone https://github.com/akhlashashmi/research-chatbot-serverless.git
+cd research-chatbot-serverless
 npm install
+```
 
-# 3. Start local development server
+---
+
+### Step 2: Authenticate Wrangler with Cloudflare
+Run the following command to link your local environment with your Cloudflare account:
+```bash
+npx wrangler login
+```
+*A browser window will open automatically. Click **"Allow"** to authorize Wrangler.*
+
+---
+
+### Step 3: Create the Remote Cloudflare D1 Database
+Create the managed SQLite database on Cloudflare:
+```bash
+npm run d1:create
+```
+*(Or run: `npx wrangler d1 create teacher_research_db --config=./backend/wrangler.toml`)*
+
+Wrangler will output the created database details, including its unique ID:
+```toml
+[[d1_databases]]
+binding = "DB"
+database_name = "teacher_research_db"
+database_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+```
+
+---
+
+### Step 4: Update `wrangler.toml` with your Database ID
+Open [`backend/wrangler.toml`](backend/wrangler.toml) and paste your generated `database_id`:
+```toml
+name = "serverless-teacher"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "teacher_research_db"
+database_id = "PASTE_YOUR_DATABASE_ID_HERE"
+
+[vars]
+ENVIRONMENT = "production"
+```
+
+---
+
+### Step 5: Execute Remote Database Migrations
+Create the required tables (`assessment_sessions`, `chat_conversations`, `research_interaction_logs`) and indexes in Cloudflare D1:
+```bash
+npm run d1:migrate
+```
+*(Or run: `npx wrangler d1 execute teacher_research_db --remote --file=./backend/schema.sql --config=./backend/wrangler.toml -y`)*
+
+You will see:
+```text
+🌀 Executing on remote database teacher_research_db...
+🌀 Processed 10 queries.
+🚣 Executed 10 queries in 3.40ms
+   Database is currently at bookmark ...
+```
+
+---
+
+### Step 6: Deploy Unified Frontend & Backend
+Build the React production bundle and deploy everything to Cloudflare:
+```bash
+npm run deploy:unified
+```
+
+Wrangler will compile the application, upload all static assets, deploy the worker, and print your live production URL:
+```text
+Uploaded serverless-teacher
+Deployed serverless-teacher triggers
+  https://serverless-teacher.<your-subdomain>.workers.dev
+```
+
+---
+
+### Step 7: Verify Your Live Deployment
+1. **Health Check**: Visit `https://serverless-teacher.<your-subdomain>.workers.dev/api/health`  
+   Expected JSON: `{"status":"ok","service":"serverless-teacher-cloudflare-worker",...}`
+2. **Access Application**: Visit `https://serverless-teacher.<your-subdomain>.workers.dev/`
+3. **Configure API Key**: Enter your Google Gemini API Key in the **Settings** tab.
+
+---
+
+### How to Deploy Future Updates
+Whenever you make updates to the frontend or backend, simply run:
+```bash
+npm run deploy:unified
+```
+Your live site updates globally across Cloudflare's edge network in seconds.
+
+---
+
+## 💻 Local Development
+
+To run the application locally with full database proxying:
+
+```bash
+# Start Vite development server
 npm run dev
 ```
 
-Open [http://localhost:3002](http://localhost:3002) in your browser.
+Open [http://localhost:3002](http://localhost:3002) in your browser.  
+Requests to `/api/*` are automatically proxied to the Cloudflare Worker dev server.
 
 ---
 
-## 🔑 API Key Configuration
-
-Because this app is 100% stateless and has no backend, the Gemini API key is managed directly in the client:
-
-1. **User Key Input (Recommended for Public Hosting)**:
-   - On first launch or in the **Settings** page, enter your free Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
-   - It is saved locally in your browser's `localStorage`.
-2. **Pre-configured Environment Variable (For Private / Family Deployments)**:
-   - Copy `.env.example` to `.env`:
-     ```env
-     VITE_GEMINI_API_KEY=your_gemini_api_key_here
-     ```
-   - When built with `npm run build`, the key will be baked into your deployment.
-
----
-
-## 🌐 1-Click Free Cloud Deployment
-
-### 1. Deploying to Firebase Hosting (Free Tier)
-```cmd
-# Install Firebase CLI if not already installed
-npm install -g firebase-tools
-
-# Login to Google
-firebase login
-
-# Initialize project (choose existing project or create a new one)
-firebase init hosting
-
-# Build production bundle
-npm run build
-
-# Deploy!
-firebase deploy --only hosting
-```
-
-### 2. Deploying to Netlify (Free Tier)
-- **Method A (Drag & Drop)**:
-  1. Run `npm run build`.
-  2. Drag the generated `dist/` folder into [Netlify Drop](https://app.netlify.com/drop).
-- **Method B (Git Connected)**:
-  - Push repository to GitHub/GitLab.
-  - Netlify automatically detects `netlify.toml` and deploys on git push.
-
-### 3. Deploying to Cloudflare Pages (Free Tier with Unlimited Bandwidth)
-1. Go to [Cloudflare Dashboard](https://dash.cloudflare.com) > **Workers & Pages** > **Create application** > **Pages**.
-2. Connect your Git repository.
-3. Set build settings:
-   - Framework preset: `Vite`
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-4. Click **Save and Deploy**.
-
-### 4. Deploying to GitHub Pages (Free Tier)
-1. In `vite.config.ts`, add your repo name to `base`:
-   ```typescript
-   export default defineConfig({
-     base: '/your-repo-name/',
-     // ...
-   });
-   ```
-2. Build and push `dist/` to the `gh-pages` branch.
-
----
-
-## 📁 Project Structure
+## 📁 Repository Structure
 
 ```text
-stateless-teacher/
-├── index.html                  # HTML entry with Nunito font
-├── package.json                # React 19, Lucide, ReactMarkdown, Vite
-├── vite.config.ts              # Vite configuration
-├── tsconfig.json               # TypeScript configuration
-├── firebase.json               # Firebase Hosting configuration
-├── netlify.toml                # Netlify SPA redirect rules
-├── public/
-│   └── worklets/               # AudioWorklet processors (16kHz mic & 24kHz PCM)
-│       ├── mic-processor.js
-│       └── pcm-playback-processor.js
-└── src/
-    ├── main.tsx                # React DOM root
-    ├── App.tsx                 # Main application shell & state
-    ├── styles.css              # Complete responsive desktop stylesheet
-    ├── types/api.ts            # Type definitions
-    ├── lib/
-    │   ├── instructions.ts     # Anti-AI human teacher personas
-    │   ├── gemini-rest.ts      # Direct REST API client for Chat
-    │   └── gemini-live-client.ts # Direct WebSocket client for Live Audio
-    ├── hooks/
-    │   └── useLiveAudioCall.ts # AudioContext & live audio streaming hook
-    └── components/
-        ├── TeacherMascot.tsx   # Vector mascot illustration
-        ├── Sidebar.tsx         # Left sidebar navigation
-        ├── Header.tsx          # Top greeting & status bar
-        ├── ChatPanel.tsx       # Classroom chat with Markdown & chips
-        ├── TalkPanel.tsx       # Voice classroom with interactive orb
-        └── SettingsPage.tsx    # Personas, grade levels, & API key
+serverless-teacher/
+├── backend/                        # Serverless Cloudflare Worker & D1 Backend
+│   ├── src/
+│   │   ├── index.ts                # REST API router & D1 query handlers
+│   │   └── d1.d.ts                 # Self-contained ambient typings for D1 & Fetcher
+│   ├── schema.sql                  # D1 SQLite database schema & indexes
+│   ├── tsconfig.json               # Backend TypeScript configuration
+│   ├── wrangler.toml               # Wrangler config with [assets] and D1 binding
+│   └── DEPLOYMENT.md               # Quick deployment reference
+│
+├── public/                         # Static assets & AudioWorklets
+│   └── worklets/                   # PCM & microphone audio processing
+│
+├── src/
+│   ├── components/                 # React UI components
+│   │   ├── AssessmentProgressBar.tsx # 15-scenario progression header
+│   │   ├── SessionSummaryCard.tsx  # Assessment completion report
+│   │   ├── ChatPanel.tsx           # Dialogue interface with zero-loss retry
+│   │   ├── ChatHistoryPage.tsx     # Cloud-synced past conversations
+│   │   ├── SettingsPage.tsx        # Profile, API credentials, & CSV exports
+│   │   └── ...
+│   ├── lib/                        # Core application logic
+│   │   ├── adaptive-scenarios.ts   # 45-scenario bank (Request, Refusal, Apology)
+│   │   ├── assessment-session.ts   # 15-slot evaluation session manager
+│   │   ├── cloud-client.ts         # Cloudflare Worker client & offline buffer
+│   │   ├── gemini-rest.ts          # Structured scoring & evaluation engine
+│   │   └── gemini-live-client.ts   # WebSocket audio calling engine
+│   ├── types/
+│   │   └── api.ts                  # Standardized turn & session interfaces
+│   ├── App.tsx                     # Top-level state and routing
+│   └── styles.css                  # Design system stylesheet
+│
+├── package.json                    # Scripts: deploy:unified, d1:migrate, d1:create
+└── vite.config.ts                  # Vite config with API reverse proxy
 ```
+
+---
+
+## 📄 Research & Academic Citations
+
+This software is developed for an empirical study investigating the comparative efficacy of AI chatbot-based pragmatic training versus traditional instruction in English as a Foreign/Second Language (EFL/ESL) settings.
+
+For questions regarding research data collection, participant privacy, or methodology, please consult the project supervisory team.
