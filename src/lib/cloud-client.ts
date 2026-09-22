@@ -5,6 +5,7 @@ import type {
   StudentProfile,
   DifficultyLevel,
   SpeechAct,
+  AdminResearchData,
 } from '../types/api';
 
 /**
@@ -100,6 +101,7 @@ export async function syncAssessmentSessionToCloud(
 
   const payload = {
     id: session.id,
+    participantHash: profile.studentId || session.participantHash || undefined,
     userEmail,
     studentName: profile.name || 'Student',
     sessionNumber: session.sessionNumber,
@@ -233,6 +235,7 @@ export async function syncConversationToCloud(
 
   const payload = {
     id: conversation.id,
+    participantHash: profile.studentId || conversation.participantHash || undefined,
     userEmail,
     studentName: profile.name || 'Student',
     mode: conversation.mode || 'learning',
@@ -287,6 +290,9 @@ export async function fetchConversationsFromCloud(
       difficultyLevel: row.difficultyLevel,
       messages: row.messages,
       studentId: row.userEmail,
+      participantHash: row.participantHash,
+      userEmail: row.userEmail,
+      studentName: row.studentName,
     }));
   } catch (err) {
     console.error('Failed to fetch conversations from Cloudflare:', err);
@@ -295,16 +301,32 @@ export async function fetchConversationsFromCloud(
 }
 
 /**
+ * Fetches all participants, assessment sessions, and conversations for the Admin Research Portal.
+ */
+export async function fetchAllAdminResearchData(): Promise<AdminResearchData | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/all-data`, { method: 'GET' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error('Failed to fetch admin research data:', err);
+    return null;
+  }
+}
+
+/**
  * Downloads researcher dataset directly from Cloudflare D1 backend.
+ * Supported types: 'sessions', 'slots', 'transcripts', 'hashmap', 'corpus'.
  */
 export function downloadAdminExport(
-  type: 'sessions' | 'slots' = 'sessions',
-  format: 'csv' | 'json' = 'csv'
+  type: 'sessions' | 'slots' | 'transcripts' | 'hashmap' | 'corpus' = 'sessions',
+  format: 'csv' | 'json' | 'md' = 'csv'
 ): void {
   const exportUrl = `${API_BASE}/api/admin/export?type=${type}&format=${format}`;
+  const ext = type === 'transcripts' ? 'md' : format;
   const link = document.createElement('a');
   link.href = exportUrl;
-  link.download = `SpeechActs_D1_${type}_${new Date().toISOString().slice(0, 10)}.${format}`;
+  link.download = `SpeechActs_Research_${type}_${new Date().toISOString().slice(0, 10)}.${ext}`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

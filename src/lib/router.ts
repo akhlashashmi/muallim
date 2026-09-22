@@ -1,7 +1,7 @@
 import type { SettingsSection, SpeechAct } from '../types/api';
 
 export type AppRoute = {
-  view: 'chat' | 'settings';
+  view: 'chat' | 'settings' | 'admin';
   mode: 'learning' | 'assessment';
   sessionId: string | null;
   settingsSection: SettingsSection;
@@ -36,7 +36,21 @@ export const SLUG_TO_SETTINGS_MAP: Record<string, SettingsSection> = {
 export function parsePath(pathname: string): AppRoute {
   const normalized = pathname.trim().replace(/\/+$/, '') || '/';
 
-  // 1. Settings paths: /settings or /settings/:sectionSlug
+  // 1. Admin Research Data paths: /admin, /admin/research-data, /admin/data
+  if (
+    normalized === '/admin' ||
+    normalized.startsWith('/admin/') ||
+    normalized === '/research-data'
+  ) {
+    return {
+      view: 'admin',
+      mode: 'assessment',
+      sessionId: null,
+      settingsSection: 'research',
+    };
+  }
+
+  // 2. Settings paths: /settings or /settings/:sectionSlug
   if (normalized === '/settings' || normalized.startsWith('/settings/')) {
     const parts = normalized.split('/').filter(Boolean);
     const slug = parts[1] || 'student-profile';
@@ -129,6 +143,13 @@ export function parsePath(pathname: string): AppRoute {
 export function getSettingsPath(section: SettingsSection = 'profile'): string {
   const slug = SETTINGS_SLUG_MAP[section] || 'student-profile';
   return `/settings/${slug}`;
+}
+
+/**
+ * Builds the canonical URL path for the unified Admin Research Portal.
+ */
+export function getAdminResearchPath(): string {
+  return '/admin/research-data';
 }
 
 /**

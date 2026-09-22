@@ -47,6 +47,7 @@ export type AssessmentTurn = {
 
 export type AssessmentSessionPayload = {
   id: string;
+  participantHash?: string;
   userEmail: string;
   studentName: string;
   sessionNumber?: number;
@@ -61,6 +62,45 @@ export type AssessmentSessionPayload = {
   apologyAvgScore?: number;
   turns: AssessmentTurn[];
 };
+
+// ── Participant Hash & Privacy Helpers ──
+
+export function computeParticipantHash(email: string): string {
+  const normalized = (email || '').trim().toLowerCase();
+  if (!normalized) return 'pid_anonymous';
+  let h1 = 0xdeadbeef ^ 0;
+  let h2 = 0x41c6ce57 ^ 0;
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  const part1 = (h1 >>> 0).toString(16).padStart(8, '0');
+  const part2 = (h2 >>> 0).toString(16).padStart(8, '0');
+  return `pid_${part1}${part2}`;
+}
+
+async function syncParticipantMap(
+  db: D1Database,
+  hash: string,
+  email: string,
+  name: string
+): Promise<void> {
+  try {
+    await db.prepare(`
+      INSERT INTO participant_hash_map (participant_hash, user_email, student_name, updated_at)
+      VALUES (?, ?, ?, datetime('now'))
+      ON CONFLICT (participant_hash) DO UPDATE SET
+        user_email = excluded.user_email,
+        student_name = excluded.student_name,
+        updated_at = datetime('now')
+    `).bind(hash, email.trim().toLowerCase(), name || 'Student').run();
+  } catch (err) {
+    console.error('Participant map sync error:', err);
+  }
+}
 
 // ── CORS Helper ──
 const corsHeaders: Record<string, string> = {
@@ -86,6 +126,17 @@ function csvResponse(csvContent: string, filename: string): Response {
     status: 200,
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      ...corsHeaders,
+    },
+  });
+}
+
+function textResponse(content: string, filename: string, contentType = 'text/markdown; charset=utf-8'): Response {
+  return new Response(content, {
+    status: 200,
+    headers: {
+      'Content-Type': contentType,
       'Content-Disposition': `attachment; filename="${filename}"`,
       ...corsHeaders,
     },
@@ -398,15 +449,226 @@ export default {
         return jsonResponse({ success: true, logId });
       }
 
-      // ── 4. Admin / Researcher Dataset Export ──
+      // ── 4. Admin / Researcher Dataset & Portal Endpoints ──
 
-      // GET /api/admin/export?type=sessions|slots|conversations&format=csv|json
+      // GET /api/admin/all-data (Unified Research Portal Data)
+      if (path === '/api/admin/all-data' && request.method === 'GET') {
+        const [mapRes, sessionsRes, convsRes] = await Promise.all([
+          env.DB.prepare('SELECT * FROM participant_hash_map ORDER BY updated_at DESC').all(),
+          env.DB.prepare('SELECT * FROM assessment_sessions ORDER BY session_number DESC, started_at DESC').all(),
+          env.DB.prepare('SELECT * FROM chat_conversations ORDER BY created_at DESC LIMIT 500').all(),
+        ]);
+
+        const participantMap = new Map<string, any>();
+        (mapRes.results || []).forEach((p: any) => {
+          participantMap.set(p.participant_hash, {
+            participantHash: p.participant_hash,
+            userEmail: p.user_email,
+            studentName: p.student_name,
+            createdAt: p.created_at,
+            updatedAt: p.updated_at,
+          });
+        });
+
+        // Ensure participants present in sessions or conversations are included
+        (sessionsRes.results || []).forEach((s: any) => {
+          const hash = s.participant_hash || computeParticipantHash(s.user_email);
+          if (!participantMap.has(hash)) {
+            participantMap.set(hash, {
+              participantHash: hash,
+              userEmail: s.user_email || 'unknown',
+              studentName: s.student_name || 'Participant',
+              createdAt: s.created_at || s.started_at,
+              updatedAt: s.updated_at || s.started_at,
+            });
+            if (s.user_email) {
+              syncParticipantMap(env.DB, hash, s.user_email, s.student_name || 'Participant').catch(() => {});
+            }
+          }
+        });
+
+        const participants = Array.from(participantMap.values());
+
+        const sessions = (sessionsRes.results || []).map((row: any) => {
+          const participantHash = row.participant_hash || computeParticipantHash(row.user_email);
+          return {
+            id: row.id,
+            participantHash,
+            userEmail: row.user_email,
+            studentName: row.student_name,
+            sessionNumber: row.session_number,
+            difficultyLevel: row.difficulty_level,
+            status: row.status,
+            startedAt: row.started_at,
+            completedAt: row.completed_at,
+            totalScore: row.total_score,
+            averageScore: row.average_score,
+            requestAvgScore: row.request_avg,
+            refusalAvgScore: row.refusal_avg,
+            apologyAvgScore: row.apology_avg,
+            turns: JSON.parse(row.turns_json || '[]'),
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+          };
+        });
+
+        const conversations = (convsRes.results || []).map((row: any) => {
+          const participantHash = row.participant_hash || computeParticipantHash(row.user_email);
+          return {
+            id: row.id,
+            participantHash,
+            userEmail: row.user_email,
+            studentName: row.student_name,
+            mode: row.mode,
+            speechAct: row.speech_act,
+            scenarioTitle: row.scenario_title || 'Speech Act Practice',
+            messages: JSON.parse(row.messages_json || '[]'),
+            score: row.score,
+            maxScore: row.max_score,
+            difficultyLevel: row.difficulty_level,
+            createdAt: row.created_at,
+          };
+        });
+
+        // Compute summary metrics
+        const completedSessions = sessions.filter((s: any) => s.status === 'completed');
+        const totalEvaluatedTurns = sessions.reduce((acc: number, s: any) => {
+          return acc + (s.turns || []).filter((t: any) => t.feedback && t.response).length;
+        }, 0);
+
+        const avgScoreOverall = completedSessions.length > 0
+          ? Number((completedSessions.reduce((acc: number, s: any) => acc + (s.averageScore || 0), 0) / completedSessions.length).toFixed(2))
+          : 0;
+
+        return jsonResponse({
+          participants,
+          sessions,
+          conversations,
+          metrics: {
+            totalParticipants: participants.length,
+            totalSessions: sessions.length,
+            completedSessions: completedSessions.length,
+            totalEvaluatedTurns,
+            averageScoreOverall: avgScoreOverall,
+          },
+        });
+      }
+
+      // GET /api/admin/export?type=sessions|slots|transcripts|hashmap|corpus&format=csv|json
       if (path === '/api/admin/export' && request.method === 'GET') {
         const type = url.searchParams.get('type') || 'sessions';
         const format = url.searchParams.get('format') || 'csv';
 
+        // 1. Participant Hash Map Key Export (De-identification Crosswalk)
+        if (type === 'hashmap') {
+          const [mapRes, sessRes] = await Promise.all([
+            env.DB.prepare('SELECT * FROM participant_hash_map ORDER BY student_name ASC').all(),
+            env.DB.prepare('SELECT DISTINCT user_email, student_name, participant_hash, created_at, updated_at FROM assessment_sessions').all(),
+          ]);
+
+          const unifiedMap = new Map<string, any>();
+          (mapRes.results || []).forEach((r: any) => {
+            unifiedMap.set(r.participant_hash, r);
+          });
+          (sessRes.results || []).forEach((r: any) => {
+            const hash = r.participant_hash || computeParticipantHash(r.user_email);
+            if (!unifiedMap.has(hash) && r.user_email) {
+              unifiedMap.set(hash, {
+                participant_hash: hash,
+                student_name: r.student_name || 'Participant',
+                user_email: r.user_email,
+                created_at: r.created_at || new Date().toISOString(),
+                updated_at: r.updated_at || new Date().toISOString(),
+              });
+            }
+          });
+
+          const allParticipants = Array.from(unifiedMap.values());
+
+          if (format === 'json') {
+            return jsonResponse({ participantHashMap: allParticipants });
+          }
+
+          const headers = ['Participant Hash (ID)', 'Student Name', 'Student Email', 'Registered At', 'Last Active'];
+          const rows = allParticipants.map((r: any) => [
+            escapeCsv(r.participant_hash),
+            escapeCsv(r.student_name),
+            escapeCsv(r.user_email),
+            escapeCsv(r.created_at),
+            escapeCsv(r.updated_at),
+          ]);
+          const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+          return csvResponse(csv, `SpeechActs_Participant_HashMap_${new Date().toISOString().slice(0, 10)}.csv`);
+        }
+
+        // 2. Full Qualitative Formatted Dialogue Transcripts
+        if (type === 'transcripts') {
+          const stmt = env.DB.prepare('SELECT * FROM assessment_sessions ORDER BY started_at DESC');
+          const { results } = await stmt.all();
+
+          let markdown = `# AI Speech Acts Pragmatics Study - Assessment Transcripts\n`;
+          markdown += `Generated: ${new Date().toISOString()}\n`;
+          markdown += `Total Sessions: ${(results || []).length}\n\n`;
+
+          (results || []).forEach((row: any, sessionIdx: number) => {
+            const pHash = row.participant_hash || computeParticipantHash(row.user_email);
+            const turns: AssessmentTurn[] = JSON.parse(row.turns_json || '[]');
+            markdown += `================================================================================\n`;
+            markdown += `SESSION #${sessionIdx + 1} | ID: ${row.id}\n`;
+            markdown += `PARTICIPANT HASH : ${pHash}\n`;
+            markdown += `Student Name     : ${row.student_name} (${row.user_email})\n`;
+            markdown += `Session Number   : ${row.session_number}\n`;
+            markdown += `Difficulty Level : ${row.difficulty_level.toUpperCase()}\n`;
+            markdown += `Status           : ${row.status.toUpperCase()}\n`;
+            markdown += `Started At       : ${row.started_at}\n`;
+            markdown += `Completed At     : ${row.completed_at || 'In-Progress / Checkpointed'}\n`;
+            markdown += `Overall Score    : ${row.average_score ?? 0} / 10 (Total: ${row.total_score ?? 0})\n`;
+            markdown += `Sub-Scores       : Request Avg: ${row.request_avg ?? 0} | Refusal Avg: ${row.refusal_avg ?? 0} | Apology Avg: ${row.apology_avg ?? 0}\n`;
+            markdown += `================================================================================\n\n`;
+
+            if (turns.length === 0) {
+              markdown += `(No turns recorded for this session)\n\n`;
+            } else {
+              turns.forEach((t) => {
+                const actName = (t.scenario.speechAct || 'UNKNOWN').toUpperCase();
+                markdown += `--- [Turn ${t.slotIndex + 1}/15] SPEECH ACT: ${actName} | Scenario ID: ${t.scenario.id} ---\n`;
+                markdown += `Title      : ${t.scenario.title}\n`;
+                markdown += `Context    : ${t.scenario.context}\n`;
+                markdown += `Description: ${t.scenario.description}\n`;
+                markdown += `Prompt     : ${t.scenario.promptQuestion}\n\n`;
+                markdown += `Student Response:\n"${t.response || '[No Response]'}"\n\n`;
+
+                if (t.feedback) {
+                  markdown += `AI Evaluation (Score: ${t.feedback.score}/10 - Rating: ${t.feedback.rating}):\n`;
+                  markdown += `Summary    : ${t.feedback.summary}\n`;
+                  if (t.feedback.strengths && t.feedback.strengths.length > 0) {
+                    markdown += `Strengths  :\n`;
+                    t.feedback.strengths.forEach((s) => { markdown += `  + ${s}\n`; });
+                  }
+                  if (t.feedback.improvements && t.feedback.improvements.length > 0) {
+                    markdown += `Improvement:\n`;
+                    t.feedback.improvements.forEach((imp) => { markdown += `  - ${imp}\n`; });
+                  }
+                  if (t.feedback.modelResponse) {
+                    markdown += `Model Ans  : "${t.feedback.modelResponse}"\n`;
+                  }
+                } else {
+                  markdown += `AI Evaluation: [Pending / Unevaluated]\n`;
+                }
+                markdown += `\n--------------------------------------------------------------------------------\n\n`;
+              });
+            }
+            markdown += `\n\n`;
+          });
+
+          return textResponse(
+            markdown,
+            `SpeechActs_Transcripts_${new Date().toISOString().slice(0, 10)}.md`
+          );
+        }
+
+        // 3. Assessment Sessions (Longitudinal progress summary)
         if (type === 'sessions') {
-          // Export 1 row per assessment session (Longitudinal progress summary)
           const stmt = env.DB.prepare(
             `SELECT * FROM assessment_sessions ORDER BY user_email ASC, session_number ASC`
           );
@@ -415,13 +677,14 @@ export default {
           if (format === 'json') {
             const formatted = (results || []).map((r: any) => ({
               ...r,
+              participantHash: r.participant_hash || computeParticipantHash(r.user_email),
               turns: JSON.parse(r.turns_json || '[]'),
             }));
             return jsonResponse({ assessmentSessions: formatted });
           }
 
-          // CSV format
           const headers = [
+            'Participant Hash (ID)',
             'Student Email',
             'Student Name',
             'Session ID',
@@ -439,9 +702,11 @@ export default {
           ];
 
           const rows = (results || []).map((r: any) => {
+            const pHash = r.participant_hash || computeParticipantHash(r.user_email);
             const turns: any[] = JSON.parse(r.turns_json || '[]');
             const completedCount = turns.filter((t) => t.feedback && t.response).length;
             return [
+              escapeCsv(pHash),
               escapeCsv(r.user_email),
               escapeCsv(r.student_name),
               escapeCsv(r.id),
@@ -466,8 +731,8 @@ export default {
           );
         }
 
+        // 4. Granular Scenario Responses (15 rows per session)
         if (type === 'slots') {
-          // Export 1 row per scenario response (15 rows per session)
           const stmt = env.DB.prepare(
             `SELECT * FROM assessment_sessions ORDER BY user_email ASC, session_number ASC`
           );
@@ -475,9 +740,11 @@ export default {
 
           const allSlots: any[] = [];
           (results || []).forEach((r: any) => {
+            const pHash = r.participant_hash || computeParticipantHash(r.user_email);
             const turns: AssessmentTurn[] = JSON.parse(r.turns_json || '[]');
             turns.forEach((t) => {
               allSlots.push({
+                participantHash: pHash,
                 userEmail: r.user_email,
                 studentName: r.student_name,
                 sessionId: r.id,
@@ -505,6 +772,7 @@ export default {
           }
 
           const headers = [
+            'Participant Hash (ID)',
             'Student Email',
             'Student Name',
             'Session ID',
@@ -527,6 +795,7 @@ export default {
 
           const rows = allSlots.map((s) =>
             [
+              escapeCsv(s.participantHash),
               escapeCsv(s.userEmail),
               escapeCsv(s.studentName),
               escapeCsv(s.sessionId),
@@ -555,7 +824,34 @@ export default {
           );
         }
 
-        return jsonResponse({ error: 'Invalid export type. Supported: "sessions", "slots"' }, 400);
+        // 5. Complete Corpus Dump (JSON)
+        if (type === 'corpus') {
+          const [mapRes, sessRes, convsRes] = await Promise.all([
+            env.DB.prepare('SELECT * FROM participant_hash_map').all(),
+            env.DB.prepare('SELECT * FROM assessment_sessions').all(),
+            env.DB.prepare('SELECT * FROM chat_conversations').all(),
+          ]);
+
+          return jsonResponse({
+            exportedAt: new Date().toISOString(),
+            participants: mapRes.results || [],
+            sessions: (sessRes.results || []).map((s: any) => ({
+              ...s,
+              participantHash: s.participant_hash || computeParticipantHash(s.user_email),
+              turns: JSON.parse(s.turns_json || '[]'),
+            })),
+            conversations: (convsRes.results || []).map((c: any) => ({
+              ...c,
+              participantHash: c.participant_hash || computeParticipantHash(c.user_email),
+              messages: JSON.parse(c.messages_json || '[]'),
+            })),
+          });
+        }
+
+        return jsonResponse(
+          { error: 'Invalid export type. Supported: "sessions", "slots", "transcripts", "hashmap", "corpus"' },
+          400
+        );
       }
 
       if (env.ASSETS) {

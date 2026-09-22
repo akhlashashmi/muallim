@@ -22,8 +22,8 @@ import {
 } from '../lib/router';
 
 type SidebarProps = {
-  activeView: 'chat' | 'settings';
-  onViewChange: (view: 'chat' | 'settings') => void;
+  activeView: 'chat' | 'settings' | 'admin';
+  onViewChange: (view: 'chat' | 'settings' | 'admin') => void;
   onNewChat: () => void;
   sessions: HistorySession[];
   activeMode?: 'learning' | 'assessment';
@@ -259,7 +259,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* ── Bottom Dock (Persistent, smooth transition) ── */}
       <div className="sidebar-bottom-dock" key={`dock-${activeView}`}>
-        {activeView === 'settings' ? (
+        {activeView === 'settings' || activeView === 'admin' ? (
           <a
             href={currentChatPath}
             className="sidebar-settings-link-btn sidebar-return-chat-btn"
@@ -272,17 +272,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span>Return to Chat</span>
           </a>
         ) : (
-          <a
-            href={getSettingsPath(settingsSection)}
-            className="sidebar-settings-link-btn"
-            onClick={(e) => {
-              handleLinkClick(e, getSettingsPath(settingsSection), () => onViewChange('settings'));
-            }}
-            title="Settings"
-          >
-            <Settings size={17} />
-            <span>Settings</span>
-          </a>
+          <div className="sidebar-dock-actions">
+            <a
+              href="/admin/research-data"
+              className="sidebar-settings-link-btn sidebar-research-btn"
+              onClick={(e) => {
+                handleLinkClick(e, '/admin/research-data', () => onViewChange('admin'));
+              }}
+              title="Pragmatics Empirical Research Portal"
+            >
+              <Database size={16} />
+              <span>Research Portal</span>
+            </a>
+            <a
+              href={getSettingsPath(settingsSection)}
+              className="sidebar-settings-link-btn"
+              onClick={(e) => {
+                handleLinkClick(e, getSettingsPath(settingsSection), () => onViewChange('settings'));
+              }}
+              title="Settings"
+            >
+              <Settings size={16} />
+              <span>Settings</span>
+            </a>
+          </div>
         )}
       </div>
     </aside>

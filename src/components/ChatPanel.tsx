@@ -204,13 +204,16 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const assessmentProgress = hasActiveAssessmentSession ? getSessionProgress(activeAssessmentSession!) : null;
 
   // In assessment mode, "next scenario" means advancing the structured session slot
+  const lastMessage = messages[messages.length - 1];
   const showAssessmentNextBtn =
     isAssessmentMode &&
     hasActiveAssessmentSession &&
     !assessmentSessionComplete &&
-    awaitingResponse &&
     !isCallActive &&
-    !!lastAssistantMessage?.evaluation;
+    lastMessage?.role === 'assistant' &&
+    !lastMessage.pending &&
+    !lastMessage.failed &&
+    !!lastMessage.evaluation;
 
   return (
     <section className="chat-panel-root" aria-label="ChatGPT-style Pragmatics Workspace">
@@ -334,7 +337,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             </div>
           ) : (
             <div className="chatgpt-message-stream">
-              {messages.map((msg) => {
+              {messages.map((msg, idx) => {
                 const isUser = msg.role === 'user';
                 const senderName = isUser
                   ? studentName || 'You'
@@ -454,6 +457,32 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                                 />
                               )}
 
+                              {/* Inline Next Step prompt beneath the latest evaluation card */}
+                              {isAssessmentMode &&
+                                idx === messages.length - 1 &&
+                                showAssessmentNextBtn &&
+                                onAdvanceAssessmentSlot && (
+                                  <div className="inline-assessment-next-bar">
+                                    <div className="inline-next-info">
+                                      <span className="inline-next-title">
+                                        Scenario {assessmentProgress ? assessmentProgress.completed : 1} of 15 Evaluated
+                                      </span>
+                                      <span className="inline-next-desc">
+                                        Review your feedback above, then click Next Step to proceed to the next scenario.
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className="inline-assessment-next-btn"
+                                      onClick={onAdvanceAssessmentSlot}
+                                      disabled={isSending}
+                                    >
+                                      <span>Next Step</span>
+                                      <ArrowRight size={15} />
+                                    </button>
+                                  </div>
+                                )}
+
                               {/* Action row beneath assistant: only copy icon */}
                               <div className="assistant-action-row">
                                 {msg.text && (
@@ -510,23 +539,31 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
         )}
 
-        {/* Assessment mode: Next Scenario button (advances to next slot) */}
-        {showAssessmentNextBtn && onAdvanceAssessmentSlot && (
-          <div className="assessment-next-scenario-bar">
-            <button
-              type="button"
-              className="assessment-next-scenario-btn"
-              onClick={onAdvanceAssessmentSlot}
-              disabled={isSending}
-            >
-              Next Scenario
-              <ArrowRight size={14} />
-            </button>
+        {/* Assessment mode: Dedicated Next Step dock when waiting to advance */}
+        {showAssessmentNextBtn && onAdvanceAssessmentSlot ? (
+          <div className="assessment-next-step-dock">
+            <div className="assessment-next-step-card">
+              <div className="assessment-next-step-info">
+                <span className="assessment-next-step-badge">
+                  Step {assessmentProgress ? assessmentProgress.completed : 1} of 15 Evaluated
+                </span>
+                <span className="assessment-next-step-sub">
+                  Continue to Scenario {assessmentProgress ? assessmentProgress.completed + 1 : 2}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="assessment-next-step-btn"
+                onClick={onAdvanceAssessmentSlot}
+                disabled={isSending}
+                id="assessment-next-step-btn"
+              >
+                <span>Next Step</span>
+                <ArrowRight size={17} />
+              </button>
+            </div>
           </div>
-        )}
-
-        {/* Text field and controls (hidden when assessment session is complete or call is active) */}
-        {!isCallActive && !assessmentSessionComplete && (
+        ) : !isCallActive && !assessmentSessionComplete ? (
           <div className="chatgpt-input-dock">
             <form className="chatgpt-composer-box" onSubmit={handleSubmit}>
               <textarea
@@ -584,7 +621,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               </div>
             </form>
           </div>
-        )}
+        ) : null}
       </footer>
     </section>
   );

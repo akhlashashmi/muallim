@@ -2,9 +2,21 @@
 -- Cloudflare D1 Database Schema for AI Speech Acts Pragmatics Research
 -- ═══════════════════════════════════════════════════════════════════
 
--- 1. Assessment Sessions (15-turn structured evaluations per student)
+-- 1. Participant Hash Mapping (Privacy-Preserving Key)
+CREATE TABLE IF NOT EXISTS participant_hash_map (
+  participant_hash TEXT PRIMARY KEY,
+  user_email TEXT NOT NULL,
+  student_name TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_hash_map_email ON participant_hash_map(user_email);
+
+-- 2. Assessment Sessions (15-turn structured evaluations per student)
 CREATE TABLE IF NOT EXISTS assessment_sessions (
   id TEXT PRIMARY KEY,
+  participant_hash TEXT,
   user_email TEXT NOT NULL,
   student_name TEXT NOT NULL,
   session_number INTEGER NOT NULL,
@@ -23,12 +35,14 @@ CREATE TABLE IF NOT EXISTS assessment_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_assessment_user_email ON assessment_sessions(user_email);
+CREATE INDEX IF NOT EXISTS idx_assessment_participant_hash ON assessment_sessions(participant_hash);
 CREATE INDEX IF NOT EXISTS idx_assessment_status ON assessment_sessions(status);
 CREATE INDEX IF NOT EXISTS idx_assessment_created_at ON assessment_sessions(created_at);
 
--- 2. General Conversation History (both Learning & Assessment modes)
+-- 3. General Conversation History (both Learning & Assessment modes)
 CREATE TABLE IF NOT EXISTS chat_conversations (
   id TEXT PRIMARY KEY,
+  participant_hash TEXT,
   user_email TEXT NOT NULL,
   student_name TEXT NOT NULL,
   mode TEXT NOT NULL CHECK (mode IN ('learning', 'assessment')),
@@ -43,11 +57,13 @@ CREATE TABLE IF NOT EXISTS chat_conversations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_conversations_user_email ON chat_conversations(user_email);
+CREATE INDEX IF NOT EXISTS idx_conversations_participant_hash ON chat_conversations(participant_hash);
 CREATE INDEX IF NOT EXISTS idx_conversations_mode ON chat_conversations(mode);
 
--- 3. Granular Interaction / Research Logs (for statistical analysis: SPSS, R, Excel)
+-- 4. Granular Interaction / Research Logs (for statistical analysis: SPSS, R, Excel)
 CREATE TABLE IF NOT EXISTS research_interaction_logs (
   id TEXT PRIMARY KEY,
+  participant_hash TEXT,
   user_email TEXT NOT NULL,
   session_id TEXT NOT NULL,
   attempt_number INTEGER DEFAULT 1,
@@ -71,4 +87,5 @@ CREATE TABLE IF NOT EXISTS research_interaction_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_research_user_email ON research_interaction_logs(user_email);
+CREATE INDEX IF NOT EXISTS idx_research_participant_hash ON research_interaction_logs(participant_hash);
 CREATE INDEX IF NOT EXISTS idx_research_assessment_session ON research_interaction_logs(assessment_session_id);

@@ -50,6 +50,7 @@ import {
   clearAllAssessmentSessions,
   isSessionComplete as checkSessionComplete,
   getSessionProgress,
+  calculateSessionSummary,
 } from './lib/assessment-session';
 import {
   syncAssessmentSessionToCloud,
@@ -63,11 +64,13 @@ import { LoginScreen } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
 import { ChatPanel } from './components/ChatPanel';
 import { SettingsPage } from './components/SettingsPage';
+import { AdminResearchDataPage } from './components/AdminResearchDataPage';
 import { VoiceBar } from './components/VoiceBar';
 import {
   parsePath,
   getChatPath,
   getSettingsPath,
+  getAdminResearchPath,
   getNewChatPath,
   navigateTo,
   subscribeToRoute,
@@ -152,7 +155,7 @@ export default function App() {
   // Initial route from URL to guarantee refresh survival on any deep link
   const initialRoute = parsePath(typeof window !== 'undefined' ? window.location.pathname : '/');
 
-  const [activeView, setActiveView] = useState<'chat' | 'settings'>(initialRoute.view);
+  const [activeView, setActiveView] = useState<'chat' | 'settings' | 'admin'>(initialRoute.view);
   const [activeMode, setActiveMode] = useState<'learning' | 'assessment'>(initialRoute.mode);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(initialRoute.settingsSection);
   const [highlightSettingId, setHighlightSettingId] = useState<string | null>(() => {
@@ -500,9 +503,11 @@ export default function App() {
     }
   };
 
-  const handleViewChange = (view: 'chat' | 'settings') => {
+  const handleViewChange = (view: 'chat' | 'settings' | 'admin') => {
     setActiveView(view);
-    if (view === 'settings') {
+    if (view === 'admin') {
+      navigateTo(getAdminResearchPath());
+    } else if (view === 'settings') {
       navigateTo(getSettingsPath(settingsSection));
     } else {
       const currentId = sessionsByMode[activeMode]?.activeSessionId;
@@ -769,17 +774,51 @@ export default function App() {
     if (!activeAssessmentSession) return;
     if (checkSessionComplete(activeAssessmentSession)) return;
 
-    const nextSlotIdx = activeAssessmentSession.currentSlotIndex;
-    const nextSlot = activeAssessmentSession.slots[nextSlotIdx];
-    if (!nextSlot || nextSlot.status === 'completed') return;
+    // Find the next incomplete slot
+    let nextSlotIdx = activeAssessmentSession.currentSlotIndex;
+    let nextSlot = activeAssessmentSession.slots[nextSlotIdx];
+
+    if (!nextSlot || nextSlot.status === 'completed') {
+      const firstIncompleteIdx = activeAssessmentSession.slots.findIndex((s) => s.status !== 'completed');
+      if (firstIncompleteIdx === -1) {
+        // All 15 slots completed! Mark session complete
+        const completedSession = {
+          ...activeAssessmentSession,
+          status: 'completed' as const,
+          completedAt: new Date().toISOString(),
+        };
+        const summary = calculateSessionSummary(completedSession);
+        Object.assign(completedSession, summary);
+        setActiveAssessmentSession(completedSession);
+        saveAssessmentSession(completedSession);
+        void syncAssessmentSessionToCloud(completedSession, studentProfile);
+        return;
+      }
+      nextSlotIdx = firstIncompleteIdx;
+      nextSlot = activeAssessmentSession.slots[firstIncompleteIdx];
+    }
+
+    // Ensure next slot is marked active
+    const updatedSlots = [...activeAssessmentSession.slots];
+    updatedSlots[nextSlotIdx] = {
+      ...updatedSlots[nextSlotIdx],
+      status: 'active',
+    };
+    const sessionWithActiveSlot: AssessmentSession = {
+      ...activeAssessmentSession,
+      currentSlotIndex: nextSlotIdx,
+      slots: updatedSlots,
+    };
+    setActiveAssessmentSession(sessionWithActiveSlot);
+    saveAssessmentSession(sessionWithActiveSlot);
 
     // Sync current session state to Cloudflare D1
-    void syncAssessmentSessionToCloud(activeAssessmentSession, studentProfile);
+    void syncAssessmentSessionToCloud(sessionWithActiveSlot, studentProfile);
 
     // Update the speech act in the mode session
     setSessionsByMode((prev) => {
       const current = prev.assessment;
-      const newMessages = presentAssessmentSlot(activeAssessmentSession, nextSlotIdx, current.messages);
+      const newMessages = presentAssessmentSlot(sessionWithActiveSlot, nextSlotIdx, current.messages);
 
       const next = {
         ...prev,
@@ -799,7 +838,7 @@ export default function App() {
         id: current.activeSessionId || crypto.randomUUID(),
         speechAct: nextSlot.speechAct,
         mode: 'assessment',
-        scenarioTitle: `Assessment Session #${activeAssessmentSession.sessionNumber}`,
+        scenarioTitle: `Assessment Session #${sessionWithActiveSlot.sessionNumber}`,
         date: todayDate,
         timestamp: nowTime,
         difficultyLevel: studentProfile.difficultyLevel,
@@ -815,6 +854,9 @@ export default function App() {
       } catch { /* ignore */ }
       return next;
     });
+
+    // Reset slot start time
+    assessmentSlotStartRef.current = Date.now();
   };
 
   /**
@@ -1362,7 +1404,13 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'settings' ? (
+        {activeView === 'admin' ? (
+          <AdminResearchDataPage
+            onBackToApp={() => {
+              handleViewChange('chat');
+            }}
+          />
+        ) : activeView === 'settings' ? (
           <SettingsPage
             activeSection={settingsSection}
             onSelectSection={handleSelectSettingsSection}

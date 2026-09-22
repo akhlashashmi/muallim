@@ -155,6 +155,7 @@ export type AssessmentScenarioSlot = {
 export type AssessmentSession = {
   id: string;
   studentId: string;
+  participantHash?: string;
   userEmail?: string;
   studentName?: string;
   sessionNumber: number;
@@ -177,6 +178,8 @@ export type AssessmentSession = {
 export type ResearchLogEntry = {
   id: string;
   studentId: string;
+  participantHash?: string;
+  userEmail?: string;
   sessionId: string;
   attemptNumber: number;
   speechAct: SpeechAct;
@@ -187,15 +190,15 @@ export type ResearchLogEntry = {
   studentResponse: string;
   aiFeedback: string;
   score?: number;
-  maxScore?: number;
-  rating?: string;
-  keyPoints?: string[];
+  maxScore: number;
+  rating?: Rating;
   modelExample?: string;
-  evaluationRaw?: string;
   date: string;
   timestamp: string;
   promptVersion: string;
   evaluationModel: string;
+  keyPoints?: string[];
+  evaluationRaw?: any;
   /** Assessment session fields (only populated for assessment mode) */
   assessmentSessionId?: string;
   sessionNumber?: number;
@@ -216,6 +219,60 @@ export type HistorySession = {
   difficultyLevel?: DifficultyLevel;
   messages: ChatMessage[];
   studentId?: string;
+  participantHash?: string;
+  userEmail?: string;
+  studentName?: string;
+};
+
+export type ParticipantInfo = {
+  participantHash: string;
+  userEmail: string;
+  studentName: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AdminResearchData = {
+  participants: ParticipantInfo[];
+  sessions: Array<{
+    id: string;
+    participantHash: string;
+    userEmail: string;
+    studentName: string;
+    sessionNumber: number;
+    difficultyLevel: DifficultyLevel;
+    status: AssessmentSessionStatus;
+    startedAt: string;
+    completedAt?: string;
+    totalScore?: number;
+    averageScore?: number;
+    requestAvgScore?: number;
+    refusalAvgScore?: number;
+    apologyAvgScore?: number;
+    turns: AssessmentTurn[];
+    createdAt: string;
+  }>;
+  conversations: Array<{
+    id: string;
+    participantHash: string;
+    userEmail: string;
+    studentName: string;
+    mode: 'learning' | 'assessment';
+    speechAct: SpeechAct;
+    scenarioTitle: string;
+    messages: ChatMessage[];
+    score?: number;
+    maxScore?: number;
+    difficultyLevel?: DifficultyLevel;
+    createdAt: string;
+  }>;
+  metrics: {
+    totalParticipants: number;
+    totalSessions: number;
+    completedSessions: number;
+    totalEvaluatedTurns: number;
+    averageScoreOverall: number;
+  };
 };
 
 export type StudentProfile = {

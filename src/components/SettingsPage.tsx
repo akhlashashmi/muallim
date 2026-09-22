@@ -18,6 +18,7 @@ import {
   Sparkles,
   Sliders,
   Database,
+  FileText,
   Search,
   X,
   SearchX,
@@ -1013,6 +1014,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     >
                       <FileCode size={15} />
                       <span>Download JSON</span>
+                    </button>
+                  </div>
+
+                  <div className="clean-setting-row" id="setting-row-admin-portal" style={{ background: '#f8fafc', borderRadius: 8, padding: '14px 16px', border: '1px solid #e2e8f0' }}>
+                    <div className="setting-info">
+                      <span className="setting-label" style={{ color: '#4f46e5', fontWeight: 700 }}>
+                        Unified Admin Research Portal & Transcripts
+                      </span>
+                      <span className="setting-hint">
+                        Explore all participant dialogue turns, copy participant hashes, inspect rubric notes, and download transcripts
+                      </span>
+                    </div>
+                    <a
+                      href="/admin/research-data"
+                      className="clean-btn clean-btn--primary"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        window.history.pushState(null, '', '/admin/research-data');
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                      }}
+                    >
+                      <Database size={15} />
+                      <span>Open Research Portal</span>
+                    </a>
+                  </div>
+
+                  <div className="clean-setting-row" id="setting-row-cloudflare-transcripts">
+                    <div className="setting-info">
+                      <span className="setting-label">Cloudflare D1 Formatted Dialogue Transcripts (Admin)</span>
+                      <span className="setting-hint">
+                        Download readable qualitative conversation logs with prompts, responses, and AI evaluations
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="clean-btn clean-btn--secondary"
+                      onClick={() => downloadAdminExport('transcripts', 'md')}
+                      title="Download central Cloudflare D1 dialogue transcripts"
+                    >
+                      <FileText size={15} />
+                      <span>D1 Transcripts (.md)</span>
                     </button>
                   </div>
 
