@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   ArrowUp,
   Loader2,
@@ -23,12 +23,28 @@ import type {
   CallStatus,
   DifficultyLevel,
   AssessmentSession,
+  StudentProfile,
 } from '../types/api';
 import { formatMarkdownResponse } from '../lib/markdown-utils';
 import { ScenarioCard, TeachingBlock, EvaluationCard } from './DynamicCards';
 import { AssessmentProgressBar } from './AssessmentProgressBar';
 import { SessionSummaryCard } from './SessionSummaryCard';
-import { isSessionComplete, getSessionProgress, getCurrentSlot } from '../lib/assessment-session';
+import {
+  isSessionComplete,
+  getSessionProgress,
+  getCurrentSlot,
+  getCompletedSlotCount,
+  syncSessionFromMessages,
+  buildAssessmentSessionFromChatMessages,
+} from '../lib/assessment-session';
+
+/**
+ * Persistent scroll position memory for each mode across unmounts / page navigation
+ */
+const modeScrollMemory: Record<'learning' | 'assessment', number> = {
+  learning: 0,
+  assessment: 0,
+};
 
 type ChatPanelProps = {
   mode: 'learning' | 'assessment';
@@ -55,6 +71,7 @@ type ChatPanelProps = {
   onNextScenario?: () => void;
   teachingLanguage?: 'english' | 'urdu';
   /* Assessment session props */
+  studentProfile?: StudentProfile;
   activeAssessmentSession?: AssessmentSession | null;
   onStartAssessmentSession?: () => void;
   onResumeAssessmentSession?: () => void;
@@ -81,18 +98,18 @@ const SPEECH_ACT_OPTIONS: Array<{
     {
       act: 'refusal',
       label: 'Refusal',
-      promptExample: 'Respectfully decline peer pressure, unfeasible favors, or invitations without friction',
+      promptExample: 'Politely decline social invitations, unmanageable favors, or extra tasks with tact',
       accent: '#d97706',
       soft: '#fffbeb',
-      icon: <Sparkles size={16} />,
+      icon: <ClipboardCheck size={16} />,
     },
     {
       act: 'apology',
       label: 'Apology',
-      promptExample: 'Acknowledge delays, mishaps, or misunderstandings with genuine redress',
+      promptExample: 'Offer sincere, culturally balanced repairs for delays, oversights, or missed duties',
       accent: '#e11d48',
-      soft: '#fef2f2',
-      icon: <ClipboardCheck size={16} />,
+      soft: '#fff1f2',
+      icon: <RotateCcw size={16} />,
     },
   ];
 
@@ -120,6 +137,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   onEndCall,
   onToggleMute,
   onNextScenario,
+  studentProfile,
   activeAssessmentSession,
   onStartAssessmentSession,
   onResumeAssessmentSession,
@@ -130,15 +148,134 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const isRestoringScrollRef = useRef(false);
+  const userJustSentRef = useRef(false);
+  const prevModeRef = useRef(mode);
+  const prevMessagesLengthRef = useRef(messages.length);
 
+  // Helper to read saved scroll position
+  const getSavedScrollTop = useCallback((targetMode: 'learning' | 'assessment'): number => {
+    if (modeScrollMemory[targetMode] > 0) {
+      return modeScrollMemory[targetMode];
+    }
+    try {
+      const stored = sessionStorage.getItem(`chat_scroll_pos_${targetMode}`);
+      if (stored) {
+        const val = parseFloat(stored);
+        if (!isNaN(val) && val > 0) return val;
+      }
+    } catch {
+      /* ignore */
+    }
+    return 0;
+  }, []);
+
+  // Helper to save scroll position
+  const saveCurrentScrollTop = useCallback((targetMode: 'learning' | 'assessment') => {
+    const el = scrollRef.current;
+    if (!el || isRestoringScrollRef.current) return;
+    const top = el.scrollTop;
+    modeScrollMemory[targetMode] = top;
+    try {
+      sessionStorage.setItem(`chat_scroll_pos_${targetMode}`, String(top));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  // 1. Save scroll position continuously on user scroll
+  const handleScroll = useCallback(() => {
+    if (!isRestoringScrollRef.current) {
+      saveCurrentScrollTop(mode);
+    }
+  }, [mode, saveCurrentScrollTop]);
+
+  // 2. Save scroll position on unmount (e.g. when navigating to Settings or Admin)
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
+    return () => {
+      saveCurrentScrollTop(mode);
+    };
+  }, [mode, saveCurrentScrollTop]);
+
+  // 3. Handle Mode Switch and Initial Mount restoration
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+
+    if (prevModeRef.current !== mode) {
+      // Save position for the mode we just left
+      saveCurrentScrollTop(prevModeRef.current);
+      prevModeRef.current = mode;
+    }
+
+    const targetTop = getSavedScrollTop(mode);
+
+    isRestoringScrollRef.current = true;
+    requestAnimationFrame(() => {
+      if (scrollRef.current) {
+        if (targetTop > 0) {
+          scrollRef.current.scrollTop = targetTop;
+        } else if (messages.length > 0) {
+          // If never scrolled before in this mode, start at bottom
+          scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        }
+      }
+      setTimeout(() => {
+        isRestoringScrollRef.current = false;
+      }, 150);
+    });
+  }, [mode, getSavedScrollTop, saveCurrentScrollTop, messages.length]);
+
+  // 4. Handle incoming messages or user submissions
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+
+    if (userJustSentRef.current) {
+      userJustSentRef.current = false;
+      container.scrollTo({
+        top: container.scrollHeight,
         behavior: 'smooth',
       });
+      return;
     }
-  }, [messages.length, isCallActive, isSending]);
+
+    const isNewMessageAdded = messages.length > prevMessagesLengthRef.current;
+    prevMessagesLengthRef.current = messages.length;
+
+    if (isNewMessageAdded) {
+      const isNearBottom =
+        container.scrollHeight - container.scrollTop - container.clientHeight < 160;
+      if (isNearBottom) {
+        container.scrollTo({
+          top: container.scrollHeight,
+          behavior: 'smooth',
+        });
+      }
+    }
+  }, [messages.length, isSending]);
+
+  // 5. Smooth scroll to specific assessment scenario slot when dot is clicked
+  const handleScrollToSlot = useCallback((slotIndex: number) => {
+    const targetEl = document.getElementById(`assessment-scenario-slot-${slotIndex}`);
+    if (targetEl && scrollRef.current) {
+      isRestoringScrollRef.current = true;
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      // Highlight pulse
+      targetEl.classList.remove('scenario-slot-highlight');
+      void targetEl.offsetWidth; // trigger reflow
+      targetEl.classList.add('scenario-slot-highlight');
+
+      setTimeout(() => {
+        targetEl.classList.remove('scenario-slot-highlight');
+        if (scrollRef.current) {
+          saveCurrentScrollTop('assessment');
+        }
+        isRestoringScrollRef.current = false;
+      }, 1600);
+    }
+  }, [saveCurrentScrollTop]);
 
   const adjustTextareaHeight = () => {
     const el = textareaRef.current;
@@ -156,6 +293,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     e?.preventDefault();
     const text = draft.trim();
     if (!text || isSending) return;
+    userJustSentRef.current = true;
     setDraft('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -198,14 +336,28 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     !lastAssistantMessage.failed &&
     messages[messages.length - 1].role === 'assistant';
 
-  // Assessment session state
+  // Assessment session state: seamlessly derive or synchronize progress with message evaluations
   const isAssessmentMode = mode === 'assessment';
-  const hasActiveAssessmentSession = isAssessmentMode && !!activeAssessmentSession;
-  const assessmentSessionComplete = hasActiveAssessmentSession && isSessionComplete(activeAssessmentSession!);
-  const assessmentProgress = hasActiveAssessmentSession ? getSessionProgress(activeAssessmentSession!) : null;
+  const effectiveAssessmentSession = React.useMemo(() => {
+    if (!isAssessmentMode) return null;
+    if (activeAssessmentSession) {
+      if (messages.length > 0 && messages.some((m) => m.scenario || m.evaluation)) {
+        return syncSessionFromMessages(activeAssessmentSession, messages);
+      }
+      return activeAssessmentSession;
+    }
+    if (messages.length > 0 && messages.some((m) => m.scenario || m.evaluation)) {
+      return buildAssessmentSessionFromChatMessages(messages, studentProfile);
+    }
+    return null;
+  }, [isAssessmentMode, activeAssessmentSession, messages, studentProfile]);
+
+  const hasActiveAssessmentSession = isAssessmentMode && !!effectiveAssessmentSession;
+  const assessmentSessionComplete = hasActiveAssessmentSession && isSessionComplete(effectiveAssessmentSession!);
+  const assessmentProgress = hasActiveAssessmentSession ? getSessionProgress(effectiveAssessmentSession!) : null;
 
   // In assessment mode, check if the current slot is evaluated or if last message has evaluation
-  const currentSlot = hasActiveAssessmentSession ? getCurrentSlot(activeAssessmentSession!) : null;
+  const currentSlot = hasActiveAssessmentSession ? getCurrentSlot(effectiveAssessmentSession!) : null;
   const isCurrentSlotEvaluated = currentSlot
     ? currentSlot.status === 'completed' || !!currentSlot.evaluation
     : false;
@@ -264,16 +416,25 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         <div className="chatgpt-header-side chatgpt-header-side--right" />
       </header>
 
-      {/* Pinned Compact Assessment Progress Bar (stays pinned on top when scrolling) */}
-      {hasActiveAssessmentSession && activeAssessmentSession && messages.length > 0 && (
-        <div className="assessment-progress-pinned-bar">
-          <AssessmentProgressBar session={activeAssessmentSession} />
-        </div>
-      )}
-
       {/* ── Main Conversation Body ── */}
-      <main className="chatgpt-scroll-area" ref={scrollRef}>
-        <div className="chatgpt-conversation-container">
+      <main className="chatgpt-scroll-area" ref={scrollRef} onScroll={handleScroll}>
+        {/* Floating Pinned Assessment Progress Chip (compact floating pill pinned on top) */}
+        {hasActiveAssessmentSession && effectiveAssessmentSession && messages.length > 0 && (
+          <div className="assessment-progress-floating-wrap">
+            <AssessmentProgressBar
+              session={effectiveAssessmentSession}
+              onSelectSlot={handleScrollToSlot}
+            />
+          </div>
+        )}
+
+        <div
+          className={`chatgpt-conversation-container ${
+            hasActiveAssessmentSession && effectiveAssessmentSession && messages.length > 0
+              ? 'chatgpt-conversation-container--has-progress'
+              : ''
+          }`}
+        >
 
           {messages.length === 0 ? (
             <div className="chatgpt-empty-view">
@@ -294,61 +455,91 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               </div>
 
               {isAssessmentMode ? (
-                /* ── Assessment Mode: Start/Resume Session ── */
-                <div className="assessment-start-session-wrap">
-                  <div className="assessment-start-breakdown">
-                    <span className="assessment-start-act-chip" style={{ background: '#ecfdf5', color: '#059669' }}>
-                      📋 5 Request
-                    </span>
-                    <span className="assessment-start-act-chip" style={{ background: '#fffbeb', color: '#d97706' }}>
-                      🛡️ 5 Refusal
-                    </span>
-                    <span className="assessment-start-act-chip" style={{ background: '#fef2f2', color: '#e11d48' }}>
-                      🤝 5 Apology
-                    </span>
+                /* ── Assessment Mode: Card Grid + Start Action ── */
+                <>
+                  <div className="chatgpt-prompt-cards-grid">
+                    {[
+                      {
+                        label: 'Request',
+                        count: 5,
+                        desc: 'Practice polite requests for extensions, assistance, and favors in academic settings',
+                        accent: '#059669',
+                        soft: '#ecfdf5',
+                        icon: '📋',
+                      },
+                      {
+                        label: 'Refusal',
+                        count: 5,
+                        desc: 'Tactfully decline invitations, unmanageable tasks, and extra obligations',
+                        accent: '#d97706',
+                        soft: '#fffbeb',
+                        icon: '🛡️',
+                      },
+                      {
+                        label: 'Apology',
+                        count: 5,
+                        desc: 'Offer sincere, culturally appropriate apologies for delays, mistakes, and oversights',
+                        accent: '#e11d48',
+                        soft: '#fff1f2',
+                        icon: '🤝',
+                      },
+                    ].map((item) => (
+                      <div key={item.label} className="chatgpt-prompt-card assessment-act-card">
+                        <div className="prompt-card-icon" style={{ background: item.soft, color: item.accent }}>
+                          <span style={{ fontSize: 15 }}>{item.icon}</span>
+                        </div>
+                        <div className="prompt-card-text">
+                          <span className="prompt-card-label">{item.label}</span>
+                          <p className="prompt-card-hint">{item.desc}</p>
+                        </div>
+                        <span className="assessment-act-card-count" style={{ color: item.accent, background: item.soft }}>
+                          {item.count} scenarios
+                        </span>
+                      </div>
+                    ))}
                   </div>
 
-                  <p className="assessment-start-description">
-                    Each scenario will be presented one at a time. Respond in {teachingLanguage === 'urdu' ? 'Urdu' : 'English'}, receive
-                    immediate AI feedback, and move to the next scenario. Your session data is saved for research analysis.
-                  </p>
-
-                  {hasActiveAssessmentSession && !assessmentSessionComplete ? (
-                    <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                      {onResumeAssessmentSession && (
+                  <div className="assessment-start-action">
+                    <p className="assessment-start-note">
+                      Complete all 15 scenarios in one session. Respond in {teachingLanguage === 'urdu' ? 'Urdu' : 'English'}, receive AI feedback, and track progress.
+                    </p>
+                    {hasActiveAssessmentSession && !assessmentSessionComplete ? (
+                      <div className="assessment-start-btns-row">
+                        {onResumeAssessmentSession && (
+                          <button
+                            type="button"
+                            className="assessment-start-btn"
+                            onClick={onResumeAssessmentSession}
+                          >
+                            <Play size={18} />
+                            Resume Scenario {(assessmentProgress?.completed || 0) + 1} of 15
+                          </button>
+                        )}
+                        {onStartAssessmentSession && (
+                          <button
+                            type="button"
+                            className="assessment-start-btn assessment-start-btn--secondary"
+                            onClick={onStartAssessmentSession}
+                          >
+                            Start Over
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      onStartAssessmentSession && (
                         <button
                           type="button"
                           className="assessment-start-btn"
-                          onClick={onResumeAssessmentSession}
-                        >
-                          <Play size={18} />
-                          Resume Scenario {(assessmentProgress?.completed || 0) + 1} of 15
-                        </button>
-                      )}
-                      {onStartAssessmentSession && (
-                        <button
-                          type="button"
-                          className="assessment-start-btn"
-                          style={{ background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1' }}
                           onClick={onStartAssessmentSession}
                         >
-                          Start Over
+                          <Play size={18} />
+                          Start Assessment Session
                         </button>
-                      )}
-                    </div>
-                  ) : (
-                    onStartAssessmentSession && (
-                      <button
-                        type="button"
-                        className="assessment-start-btn"
-                        onClick={onStartAssessmentSession}
-                      >
-                        <Play size={18} />
-                        Start Assessment Session
-                      </button>
-                    )
-                  )}
-                </div>
+                      )
+                    )}
+                  </div>
+                </>
+
               ) : (
                 /* ── Learning Mode: Speech Act Cards ── */
                 <div className="chatgpt-prompt-cards-grid">
@@ -374,17 +565,25 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             </div>
           ) : (
             <div className="chatgpt-message-stream">
-              {messages.map((msg, idx) => {
-                const isUser = msg.role === 'user';
-                const senderName = isUser
-                  ? studentName || 'You'
-                  : instructorName || 'AI Pragmatics Tutor';
+              {(() => {
+                let scenarioSlotCounter = 0;
+                return messages.map((msg, idx) => {
+                  const isUser = msg.role === 'user';
+                  const senderName = isUser
+                    ? studentName || 'You'
+                    : instructorName || 'AI Pragmatics Tutor';
 
-                return (
-                  <div
-                    key={msg.id}
-                    className={`chatgpt-message-row ${isUser ? 'chatgpt-row--user' : 'chatgpt-row--assistant'}`}
-                  >
+                  let scenarioSlotId: string | undefined;
+                  if (isAssessmentMode && msg.scenario?.scenario) {
+                    scenarioSlotId = `assessment-scenario-slot-${scenarioSlotCounter++}`;
+                  }
+
+                  return (
+                    <div
+                      key={msg.id}
+                      id={scenarioSlotId}
+                      className={`chatgpt-message-row ${isUser ? 'chatgpt-row--user' : 'chatgpt-row--assistant'} ${scenarioSlotId ? 'chatgpt-row--scenario' : ''}`}
+                    >
                     {isUser ? (
                       <div className="chatgpt-user-column">
                         <div className="chat-message-meta-row chat-message-meta-row--user">
@@ -519,14 +718,15 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     )}
                   </div>
                 );
-              })}
-            </div>
+              });
+            })()}
+          </div>
           )}
 
           {/* Session Summary Card — shown when all 15 assessment scenarios are completed */}
-          {assessmentSessionComplete && activeAssessmentSession && (
+          {assessmentSessionComplete && effectiveAssessmentSession && (
             <SessionSummaryCard
-              session={activeAssessmentSession}
+              session={effectiveAssessmentSession}
               onStartNewSession={onStartAssessmentSession}
             />
           )}

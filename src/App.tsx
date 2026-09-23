@@ -53,12 +53,18 @@ import {
   getSessionProgress,
   calculateSessionSummary,
   reconstructMessagesFromAssessmentSession,
+  getAllStudentSessions,
+  syncSessionFromMessages,
+  reconstructAssessmentSessionFromHistory,
+  deleteAssessmentSession,
 } from './lib/assessment-session';
 import {
   syncAssessmentSessionToCloud,
   fetchAssessmentSessionsFromCloud,
   syncConversationToCloud,
   fetchConversationsFromCloud,
+  deleteConversationFromCloud,
+  deleteAssessmentSessionFromCloud,
 } from './lib/cloud-client';
 import { useLiveAudioCall } from './hooks/useLiveAudioCall';
 
@@ -228,6 +234,25 @@ export default function App() {
                 attemptNumber: 1,
               },
             }));
+
+            if (route.mode === 'assessment') {
+              const allSessions = getAllStudentSessions(studentProfile.studentId, studentProfile.email);
+              let matched = allSessions.find(
+                (s) => s.id === targetSession.id || (targetSession.assessmentSessionId && s.id === targetSession.assessmentSessionId)
+              );
+              if (!matched && targetSession.scenarioTitle) {
+                const numMatch = targetSession.scenarioTitle.match(/#(\d+)/);
+                if (numMatch) {
+                  const num = parseInt(numMatch[1], 10);
+                  matched = allSessions.find((s) => s.sessionNumber === num);
+                }
+              }
+              const synced = matched
+                ? syncSessionFromMessages(matched, targetSession.messages || [])
+                : reconstructAssessmentSessionFromHistory(targetSession, studentProfile);
+              setActiveAssessmentSession(synced);
+              saveAssessmentSession(synced);
+            }
           }
         }
       }
@@ -268,7 +293,18 @@ export default function App() {
 
   // Structured assessment session state
   const [activeAssessmentSession, setActiveAssessmentSession] = useState<AssessmentSession | null>(
-    () => getActiveSession(studentProfile.studentId, studentProfile.email)
+    () => {
+      const active = getActiveSession(studentProfile.studentId, studentProfile.email);
+      if (active) return active;
+      if (initialRoute.mode === 'assessment' && initialRoute.sessionId) {
+        const history = getSavedChatHistory();
+        const target = history.find((s) => s.id === initialRoute.sessionId);
+        if (target) {
+          return reconstructAssessmentSessionFromHistory(target, studentProfile);
+        }
+      }
+      return null;
+    }
   );
   const assessmentSlotStartRef = useRef<number>(0); // timestamp when current slot was shown
 
@@ -292,10 +328,60 @@ export default function App() {
 
         const cloudAssessmentSessions = await fetchAssessmentSessionsFromCloud(email);
         if (!isCancelled && cloudAssessmentSessions.length > 0) {
-          const inProgress = cloudAssessmentSessions.find((s) => s.status === 'in_progress');
-          if (inProgress) {
-            setActiveAssessmentSession(inProgress);
-          }
+          // Persist all assessment sessions to local storage for instant offline/cross-tab access
+          cloudAssessmentSessions.forEach((s) => saveAssessmentSession(s));
+
+          setSessionsByMode((prev) => {
+            const currentChatId = prev.assessment.activeSessionId;
+            const currentMsgs = prev.assessment.messages;
+
+            let matchedSession: AssessmentSession | undefined;
+            if (currentChatId) {
+              matchedSession = cloudAssessmentSessions.find((s) => s.id === currentChatId);
+            }
+            if (!matchedSession && currentMsgs.length > 0) {
+              matchedSession = cloudAssessmentSessions.find((s) => s.status === 'in_progress') || cloudAssessmentSessions[0];
+            }
+            if (!matchedSession) {
+              matchedSession = cloudAssessmentSessions.find((s) => s.status === 'in_progress');
+            }
+
+            if (matchedSession) {
+              const matchingConv = cloudConvs.find(
+                (c) =>
+                  c.mode === 'assessment' &&
+                  (c.id === matchedSession!.id ||
+                    (matchedSession!.sessionNumber && c.scenarioTitle?.includes(`#${matchedSession!.sessionNumber}`)))
+              );
+
+              const sessionMsgs =
+                currentMsgs.length > 0
+                  ? currentMsgs
+                  : matchingConv?.messages && matchingConv.messages.length > 0
+                    ? matchingConv.messages
+                    : reconstructMessagesFromAssessmentSession(matchedSession, studentProfile.name);
+
+              const synced = sessionMsgs.length > 0
+                ? syncSessionFromMessages(matchedSession, sessionMsgs)
+                : matchedSession;
+
+              setActiveAssessmentSession(synced);
+              saveAssessmentSession(synced);
+
+              const currentSlot = getCurrentSlot(synced);
+              return {
+                ...prev,
+                assessment: {
+                  messages: sessionMsgs,
+                  selectedSpeechAct: currentSlot?.speechAct || 'request',
+                  activeSessionId: synced.id,
+                  attemptNumber: 1,
+                },
+              };
+            }
+
+            return prev;
+          });
         }
       } catch {
         // Fall back seamlessly to local cache
@@ -608,6 +694,31 @@ export default function App() {
     const sessionMode = session.mode || activeMode;
     setActiveMode(sessionMode);
     setActiveView('chat');
+
+    if (sessionMode === 'assessment') {
+      const allSessions = getAllStudentSessions(studentProfile.studentId, studentProfile.email);
+      let matched = allSessions.find(
+        (s) => s.id === session.id || (session.assessmentSessionId && s.id === session.assessmentSessionId)
+      );
+
+      if (!matched && session.scenarioTitle) {
+        const numMatch = session.scenarioTitle.match(/#(\d+)/);
+        if (numMatch) {
+          const num = parseInt(numMatch[1], 10);
+          matched = allSessions.find((s) => s.sessionNumber === num);
+        }
+      }
+
+      if (matched) {
+        matched = syncSessionFromMessages(matched, session.messages || []);
+      } else {
+        matched = reconstructAssessmentSessionFromHistory(session, studentProfile);
+      }
+
+      saveAssessmentSession(matched);
+      setActiveAssessmentSession(matched);
+    }
+
     setSessionsByMode((prev) => {
       const next = {
         ...prev,
@@ -629,8 +740,40 @@ export default function App() {
   };
 
   const handleDeleteSession = (sessionId: string) => {
+    const target = historySessions.find((s) => s.id === sessionId);
+    const allAssessments = getAllStudentSessions(studentProfile.studentId, studentProfile.email);
+    const matchedAssessment = allAssessments.find(
+      (a) =>
+        a.id === sessionId ||
+        (target?.assessmentSessionId && a.id === target.assessmentSessionId) ||
+        (target?.sessionNumber && a.sessionNumber === target.sessionNumber)
+    );
+
+    const assessmentIdToDelete = matchedAssessment?.id || target?.assessmentSessionId || sessionId;
+
+    // 1. Delete from chat history in local storage & React state
     const updated = deleteSessionFromHistory(sessionId);
     setHistorySessions(updated);
+
+    // 2. Delete from assessment sessions in local storage
+    deleteAssessmentSession(sessionId);
+    if (assessmentIdToDelete) {
+      deleteAssessmentSession(assessmentIdToDelete);
+    }
+    if (target?.assessmentSessionId) {
+      deleteAssessmentSession(target.assessmentSessionId);
+    }
+
+    // 3. Clear activeAssessmentSession if it matches
+    if (
+      activeAssessmentSession?.id === sessionId ||
+      activeAssessmentSession?.id === assessmentIdToDelete ||
+      activeAssessmentSession?.id === target?.assessmentSessionId
+    ) {
+      setActiveAssessmentSession(null);
+    }
+
+    // 4. Reset active mode state if the deleted session was currently open
     let wasCurrentActive = false;
     setSessionsByMode((prev) => {
       let changed = false;
@@ -640,15 +783,39 @@ export default function App() {
         changed = true;
         if (activeMode === 'learning') wasCurrentActive = true;
       }
-      if (next.assessment.activeSessionId === sessionId) {
+      if (
+        next.assessment.activeSessionId === sessionId ||
+        next.assessment.activeSessionId === assessmentIdToDelete ||
+        (target?.assessmentSessionId && next.assessment.activeSessionId === target.assessmentSessionId)
+      ) {
         next.assessment = { messages: [], selectedSpeechAct: null, activeSessionId: null, attemptNumber: 1 };
         changed = true;
         if (activeMode === 'assessment') wasCurrentActive = true;
       }
+      if (changed) {
+        try {
+          localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+        } catch { /* ignore */ }
+      }
       return changed ? next : prev;
     });
+
     if (wasCurrentActive) {
-      navigateTo(getNewChatPath());
+      navigateTo(getNewChatPath(activeMode));
+    }
+
+    // 5. Delete permanently from Cloudflare D1
+    if (studentProfile.email) {
+      void deleteConversationFromCloud(sessionId, studentProfile.email);
+      void deleteAssessmentSessionFromCloud(sessionId, studentProfile.email);
+      if (assessmentIdToDelete && assessmentIdToDelete !== sessionId) {
+        void deleteAssessmentSessionFromCloud(assessmentIdToDelete, studentProfile.email);
+        void deleteConversationFromCloud(assessmentIdToDelete, studentProfile.email);
+      }
+      if (target?.assessmentSessionId && target.assessmentSessionId !== sessionId && target.assessmentSessionId !== assessmentIdToDelete) {
+        void deleteAssessmentSessionFromCloud(target.assessmentSessionId, studentProfile.email);
+        void deleteConversationFromCloud(target.assessmentSessionId, studentProfile.email);
+      }
     }
   };
 
@@ -702,7 +869,7 @@ export default function App() {
     const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
 
     const scenarioMsg: ChatMessage = {
-      id: crypto.randomUUID(),
+      id: `slot-scenario-${slot.scenarioId}-${slotIdx}`,
       role: 'assistant',
       text: `**Scenario ${progress.completed + 1} of ${progress.total}** — ${actLabel} (${progress.currentScenarioInAct}/5)\n\nRead the situation below, ${firstName}, and respond in English as you naturally would.`,
       scenario: slotToScenarioPayload(slot),
@@ -732,7 +899,8 @@ export default function App() {
     setActiveAssessmentSession(session);
     void syncAssessmentSessionToCloud(session, studentProfile);
 
-    const sessionId = crypto.randomUUID();
+    // Use session.id as the primary sessionId so the chat conversation and assessment session share the same ID
+    const sessionId = session.id;
     navigateTo(getChatPath('assessment', sessionId), true);
 
     // Present the first scenario
@@ -763,6 +931,8 @@ export default function App() {
       difficultyLevel: studentProfile.difficultyLevel,
       messages: initialMessages,
       studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
+      sessionNumber: session.sessionNumber,
+      assessmentSessionId: session.id,
     };
     const updated = addSessionToHistory(initialSession);
     setHistorySessions(updated);
@@ -837,7 +1007,7 @@ export default function App() {
       });
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const historySession: HistorySession = {
-        id: current.activeSessionId || crypto.randomUUID(),
+        id: current.activeSessionId || sessionWithActiveSlot.id || crypto.randomUUID(),
         speechAct: nextSlot.speechAct,
         mode: 'assessment',
         scenarioTitle: `Assessment Session #${sessionWithActiveSlot.sessionNumber}`,
@@ -846,6 +1016,8 @@ export default function App() {
         difficultyLevel: studentProfile.difficultyLevel,
         messages: newMessages,
         studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
+        sessionNumber: sessionWithActiveSlot.sessionNumber,
+        assessmentSessionId: sessionWithActiveSlot.id,
       };
       const updatedHistory = addSessionToHistory(historySession);
       setHistorySessions(updatedHistory);
@@ -1313,6 +1485,8 @@ export default function App() {
             evaluatedAsstMsg,
           ],
           studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
+          sessionNumber: activeAssessmentSession?.sessionNumber,
+          assessmentSessionId: activeAssessmentSession?.id,
         };
         const updated = addSessionToHistory(newSession);
         setHistorySessions(updated);
@@ -1619,6 +1793,7 @@ export default function App() {
             onEndCall={handleEndCall}
             onToggleMute={toggleMute}
             onNextScenario={messages.length > 0 ? handleNextScenario : undefined}
+            studentProfile={studentProfile}
             activeAssessmentSession={activeAssessmentSession}
             onStartAssessmentSession={handleStartAssessmentSession}
             onResumeAssessmentSession={handleResumeAssessmentSession}

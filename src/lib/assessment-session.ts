@@ -6,6 +6,8 @@ import type {
   EvaluationPayload,
   SpeechAct,
   ChatMessage,
+  HistorySession,
+  StudentProfile,
 } from '../types/api';
 import { buildSessionScenarioSlots, TOTAL_SESSION_SCENARIOS } from './adaptive-scenarios';
 
@@ -302,6 +304,19 @@ export function clearAllAssessmentSessions(): void {
 }
 
 /**
+ * Permanently removes a specific assessment session from local storage.
+ */
+export function deleteAssessmentSession(sessionId: string): void {
+  try {
+    const all = loadAllSessions();
+    const filtered = all.filter((s) => s.id !== sessionId);
+    persistAllSessions(filtered);
+  } catch {
+    // Ignore
+  }
+}
+
+/**
  * Returns the speech act label for the current phase of the session.
  */
 export function getCurrentPhaseLabel(session: AssessmentSession): string {
@@ -422,5 +437,238 @@ export function reconstructMessagesFromAssessmentSession(
   }
 
   return msgs;
+}
+
+/**
+ * Synchronizes an AssessmentSession's slots and completion state directly from
+ * a chat conversation's message history. Guarantees that any evaluated scenario
+ * cards in the chat are reflected as completed slots, and the active scenario is marked active.
+ */
+export function syncSessionFromMessages(
+  session: AssessmentSession,
+  messages: ChatMessage[]
+): AssessmentSession {
+  // Ensure we have at least 15 slots
+  let slots = [...session.slots];
+  if (slots.length < TOTAL_SESSION_SCENARIOS) {
+    const defaultSlots = buildSessionScenarioSlots(session.difficultyLevel || 'intermediate');
+    slots = defaultSlots.map((ds, idx) => {
+      const existing = slots[idx];
+      if (existing) return existing;
+      return { ...ds, slotIndex: idx, status: 'pending' };
+    });
+  }
+
+  // Parse turns from messages:
+  // Every message with msg.evaluation is a completed turn.
+  // Any trailing msg.scenario after the last evaluation is the active turn.
+  const turns: {
+    speechAct?: SpeechAct;
+    scenarioId?: string;
+    scenarioTitle?: string;
+    scenarioDescription?: string;
+    scenarioContext?: string;
+    scenarioPromptQuestion?: string;
+    userText?: string;
+    evaluation?: EvaluationPayload;
+    timestamp?: string;
+  }[] = [];
+
+  let lastScenario: {
+    speechAct?: SpeechAct;
+    scenarioId?: string;
+    scenarioTitle?: string;
+    scenarioDescription?: string;
+    scenarioContext?: string;
+    scenarioPromptQuestion?: string;
+    timestamp?: string;
+  } | null = null;
+  let lastUserText = '';
+  let lastUserTimestamp = '';
+
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+    if (msg.scenario) {
+      const s = msg.scenario.scenario;
+      lastScenario = {
+        speechAct: msg.scenario.speechAct,
+        scenarioId: (s as any)?.id,
+        scenarioTitle: s?.title,
+        scenarioDescription: s?.description,
+        scenarioContext: s?.context,
+        scenarioPromptQuestion: s?.promptQuestion,
+        timestamp: msg.timestamp,
+      };
+    }
+    if (msg.role === 'user' && msg.text) {
+      lastUserText = msg.text;
+      lastUserTimestamp = msg.timestamp || '';
+    }
+    if (msg.evaluation) {
+      const turnIdx = turns.length;
+      const fallbackSlot = session.slots[turnIdx];
+      turns.push({
+        speechAct: lastScenario?.speechAct || msg.evaluation.speechAct || fallbackSlot?.speechAct || 'request',
+        scenarioId: lastScenario?.scenarioId || fallbackSlot?.scenarioId,
+        scenarioTitle: lastScenario?.scenarioTitle || fallbackSlot?.scenarioTitle,
+        scenarioDescription: lastScenario?.scenarioDescription || fallbackSlot?.scenarioDescription,
+        scenarioContext: lastScenario?.scenarioContext || fallbackSlot?.scenarioContext,
+        scenarioPromptQuestion: lastScenario?.scenarioPromptQuestion || fallbackSlot?.scenarioPromptQuestion,
+        userText: msg.evaluatedResponse || lastUserText || fallbackSlot?.studentResponse || '',
+        evaluation: msg.evaluation,
+        timestamp: msg.timestamp || lastUserTimestamp,
+      });
+      lastScenario = null;
+      lastUserText = '';
+      lastUserTimestamp = '';
+    }
+  }
+
+  // If there is a trailing scenario presented after the last evaluation, that is the active slot
+  if (lastScenario) {
+    const turnIdx = turns.length;
+    const fallbackSlot = session.slots[turnIdx];
+    turns.push({
+      speechAct: lastScenario.speechAct || fallbackSlot?.speechAct,
+      scenarioId: lastScenario.scenarioId || fallbackSlot?.scenarioId,
+      scenarioTitle: lastScenario.scenarioTitle || fallbackSlot?.scenarioTitle,
+      scenarioDescription: lastScenario.scenarioDescription || fallbackSlot?.scenarioDescription,
+      scenarioContext: lastScenario.scenarioContext || fallbackSlot?.scenarioContext,
+      scenarioPromptQuestion: lastScenario.scenarioPromptQuestion || fallbackSlot?.scenarioPromptQuestion,
+      userText: lastUserText,
+      timestamp: lastScenario.timestamp,
+    });
+  }
+
+  // Map extracted turns to slots
+  const updatedSlots = slots.map((slot, idx) => {
+    const turn = turns[idx];
+    if (!turn) {
+      return {
+        ...slot,
+        status: 'pending' as const,
+      };
+    }
+
+    if (turn.evaluation) {
+      return {
+        ...slot,
+        speechAct: turn.speechAct || slot.speechAct,
+        scenarioTitle: turn.scenarioTitle || slot.scenarioTitle,
+        scenarioDescription: turn.scenarioDescription || slot.scenarioDescription,
+        scenarioContext: turn.scenarioContext || slot.scenarioContext,
+        scenarioPromptQuestion: turn.scenarioPromptQuestion || slot.scenarioPromptQuestion,
+        status: 'completed' as const,
+        studentResponse: turn.userText || slot.studentResponse,
+        evaluation: turn.evaluation,
+        responseTimestamp: turn.timestamp || slot.responseTimestamp,
+      };
+    }
+
+    // Turn exists but no evaluation yet: this is the active slot!
+    return {
+      ...slot,
+      speechAct: turn.speechAct || slot.speechAct,
+      scenarioTitle: turn.scenarioTitle || slot.scenarioTitle,
+      scenarioDescription: turn.scenarioDescription || slot.scenarioDescription,
+      scenarioContext: turn.scenarioContext || slot.scenarioContext,
+      scenarioPromptQuestion: turn.scenarioPromptQuestion || slot.scenarioPromptQuestion,
+      status: 'active' as const,
+    };
+  });
+
+  const firstIncompleteIdx = updatedSlots.findIndex((s) => s.status !== 'completed');
+  const isComplete = firstIncompleteIdx === -1;
+
+  if (!isComplete && firstIncompleteIdx >= 0) {
+    // Ensure the first incomplete slot is marked active
+    updatedSlots[firstIncompleteIdx].status = 'active';
+    // Any subsequent slots must be pending
+    for (let j = firstIncompleteIdx + 1; j < updatedSlots.length; j++) {
+      if (updatedSlots[j].status !== 'completed') {
+        updatedSlots[j].status = 'pending';
+      }
+    }
+  }
+
+  const updated: AssessmentSession = {
+    ...session,
+    slots: updatedSlots,
+    currentSlotIndex: isComplete ? updatedSlots.length - 1 : Math.max(0, firstIncompleteIdx),
+    status: isComplete ? 'completed' : 'in_progress',
+    completedAt: isComplete ? (session.completedAt || new Date().toISOString()) : undefined,
+  };
+
+  const summary = calculateSessionSummary(updated);
+  Object.assign(updated, summary);
+
+  return updated;
+}
+
+/**
+ * Reconstructs an AssessmentSession from a stored chat conversation (HistorySession),
+ * mapping all evaluated messages to completed slots.
+ */
+export function reconstructAssessmentSessionFromHistory(
+  historySession: HistorySession,
+  studentProfile?: Partial<StudentProfile>
+): AssessmentSession {
+  // Extract session number from scenarioTitle e.g. "Assessment Session #1"
+  let sessionNumber = historySession.sessionNumber;
+  if (!sessionNumber) {
+    const match = historySession.scenarioTitle.match(/#(\d+)/);
+    if (match) {
+      sessionNumber = parseInt(match[1], 10);
+    } else {
+      sessionNumber = 1;
+    }
+  }
+
+  const difficulty = historySession.difficultyLevel || studentProfile?.difficultyLevel || 'intermediate';
+  const slots = buildSessionScenarioSlots(difficulty);
+
+  const base: AssessmentSession = {
+    id: historySession.assessmentSessionId || historySession.id,
+    studentId: historySession.userEmail || historySession.studentId || studentProfile?.studentId || 'student',
+    userEmail: historySession.userEmail || studentProfile?.email,
+    studentName: historySession.studentName || studentProfile?.name || 'Student',
+    sessionNumber,
+    difficultyLevel: difficulty,
+    status: 'in_progress',
+    slots,
+    currentSlotIndex: 0,
+    startedAt: historySession.date || new Date().toISOString(),
+    maxPossibleScore: TOTAL_SESSION_SCENARIOS * 10,
+  };
+
+  const synced = syncSessionFromMessages(base, historySession.messages || []);
+  saveAssessmentSession(synced);
+  return synced;
+}
+
+/**
+ * Fallback to build a synchronized AssessmentSession directly from active chat messages.
+ */
+export function buildAssessmentSessionFromChatMessages(
+  messages: ChatMessage[],
+  studentProfile?: Partial<StudentProfile>
+): AssessmentSession {
+  const difficulty = studentProfile?.difficultyLevel || 'intermediate';
+  const slots = buildSessionScenarioSlots(difficulty);
+  const base: AssessmentSession = {
+    id: crypto.randomUUID(),
+    studentId: studentProfile?.studentId || 'student',
+    userEmail: studentProfile?.email,
+    studentName: studentProfile?.name || 'Student',
+    sessionNumber: 1,
+    difficultyLevel: difficulty,
+    status: 'in_progress',
+    slots,
+    currentSlotIndex: 0,
+    startedAt: new Date().toISOString(),
+    maxPossibleScore: TOTAL_SESSION_SCENARIOS * 10,
+  };
+
+  return syncSessionFromMessages(base, messages);
 }
 

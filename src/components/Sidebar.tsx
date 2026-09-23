@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MessageSquare,
   Plus,
@@ -24,11 +24,11 @@ import {
 type SidebarProps = {
   activeView: 'chat' | 'settings' | 'admin';
   onViewChange: (view: 'chat' | 'settings' | 'admin') => void;
+  activeMode: 'learning' | 'assessment';
+  activeSessionId: string | null;
+  onSelectSession: (session: HistorySession) => void;
   onNewChat: () => void;
   sessions: HistorySession[];
-  activeMode?: 'learning' | 'assessment';
-  activeSessionId?: string | null;
-  onSelectSession: (session: HistorySession) => void;
   onDeleteSession?: (sessionId: string) => void;
   settingsSection?: SettingsSection;
   onSelectSettingsSection?: (section: SettingsSection) => void;
@@ -37,16 +37,36 @@ type SidebarProps = {
 export const Sidebar: React.FC<SidebarProps> = ({
   activeView,
   onViewChange,
-  onNewChat,
-  sessions,
-  activeMode = 'learning',
+  activeMode,
   activeSessionId,
   onSelectSession,
+  onNewChat,
+  sessions,
   onDeleteSession,
   settingsSection = 'profile',
   onSelectSettingsSection,
 }) => {
   const [displayLimit, setDisplayLimit] = useState(8);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.sidebar-delete-confirm-popover') && !target.closest('.sidebar-chat-delete-btn')) {
+        setConfirmDeleteId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmDeleteId(null);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [confirmDeleteId]);
 
   // Filter history strictly by current active mode
   const filteredSessions = sessions.filter(
@@ -223,19 +243,60 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </span>
                     )}
                     {onDeleteSession && (
-                      <button
-                        type="button"
-                        className="sidebar-chat-delete-btn"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onDeleteSession(session.id);
-                        }}
-                        title="Delete conversation"
-                        aria-label="Delete conversation"
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                      <div className="sidebar-delete-btn-anchor">
+                        <button
+                          type="button"
+                          className={`sidebar-chat-delete-btn ${
+                            confirmDeleteId === session.id ? 'sidebar-chat-delete-btn--active' : ''
+                          }`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setConfirmDeleteId((prev) => (prev === session.id ? null : session.id));
+                          }}
+                          title="Delete conversation"
+                          aria-label="Delete conversation"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+
+                        {confirmDeleteId === session.id && (
+                          <div
+                            className="sidebar-delete-confirm-popover"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
+                          >
+                            <span className="sidebar-delete-confirm-text">Delete conversation?</span>
+                            <div className="sidebar-delete-confirm-actions">
+                              <button
+                                type="button"
+                                className="sidebar-delete-confirm-cancel"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setConfirmDeleteId(null);
+                                }}
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                className="sidebar-delete-confirm-delete"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setConfirmDeleteId(null);
+                                  onDeleteSession(session.id);
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </a>
                 );

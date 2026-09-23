@@ -7,6 +7,7 @@ import type {
   SpeechAct,
   AdminResearchData,
 } from '../types/api';
+import { buildSessionScenarioSlots } from './adaptive-scenarios';
 
 /**
  * Cloudflare Worker API Client
@@ -167,7 +168,7 @@ export async function fetchAssessmentSessionsFromCloud(
     // Map backend rows to frontend AssessmentSession format
     return data.sessions.map((row: any): AssessmentSession => {
       const turns: any[] = row.turns || [];
-      const slots: AssessmentScenarioSlot[] = turns.map((t: any, idx: number) => ({
+      let slots: AssessmentScenarioSlot[] = turns.map((t: any, idx: number) => ({
         slotIndex: t.slotIndex !== undefined ? t.slotIndex : idx,
         speechAct: t.scenario?.speechAct || 'request',
         scenarioId: t.scenario?.id || `slot-${idx}`,
@@ -197,16 +198,45 @@ export async function fetchAssessmentSessionsFromCloud(
         responseTimeMs: t.responseTimeMs,
       }));
 
+      // Ensure all 15 slots exist if fewer were saved
+      if (slots.length < 15) {
+        const defaultSlots = buildSessionScenarioSlots(row.difficultyLevel || 'intermediate');
+        slots = defaultSlots.map((ds, idx) => {
+          const existing = slots[idx];
+          if (existing && existing.status === 'completed') {
+            return existing;
+          }
+          return {
+            ...ds,
+            slotIndex: idx,
+            status: 'pending',
+          };
+        });
+      }
+
+      const firstIncompleteIdx = slots.findIndex((s) => s.status !== 'completed');
+      const isCompleted = row.status === 'completed' || firstIncompleteIdx === -1;
+
+      // Mark the active slot if session is in progress
+      if (!isCompleted && firstIncompleteIdx >= 0) {
+        slots[firstIncompleteIdx].status = 'active';
+        for (let j = firstIncompleteIdx + 1; j < slots.length; j++) {
+          if (slots[j].status !== 'completed') {
+            slots[j].status = 'pending';
+          }
+        }
+      }
+
       return {
         id: row.id,
         studentId: row.userEmail,
+        userEmail: row.userEmail,
+        studentName: row.studentName,
         sessionNumber: row.sessionNumber,
         difficultyLevel: row.difficultyLevel,
-        status: row.status,
+        status: isCompleted ? 'completed' : (row.status || 'in_progress'),
         slots,
-        currentSlotIndex: slots.findIndex((s) => s.status === 'pending') >= 0
-          ? slots.findIndex((s) => s.status === 'pending')
-          : slots.length - 1,
+        currentSlotIndex: isCompleted ? slots.length - 1 : Math.max(0, firstIncompleteIdx),
         startedAt: row.startedAt,
         completedAt: row.completedAt,
         totalScore: row.totalScore,
@@ -245,6 +275,8 @@ export async function syncConversationToCloud(
     score: conversation.score,
     maxScore: conversation.maxScore || 10,
     difficultyLevel: conversation.difficultyLevel || profile.difficultyLevel,
+    sessionNumber: conversation.sessionNumber,
+    assessmentSessionId: conversation.assessmentSessionId || (conversation.mode === 'assessment' ? conversation.id : undefined),
   };
 
   try {
@@ -293,10 +325,46 @@ export async function fetchConversationsFromCloud(
       participantHash: row.participantHash,
       userEmail: row.userEmail,
       studentName: row.studentName,
+      sessionNumber: row.sessionNumber || row.session_number,
+      assessmentSessionId: row.assessmentSessionId || row.assessment_session_id,
     }));
   } catch (err) {
     console.error('Failed to fetch conversations from Cloudflare:', err);
     return [];
+  }
+}
+
+/**
+ * Deletes a chat conversation permanently from Cloudflare D1.
+ */
+export async function deleteConversationFromCloud(id: string, email?: string): Promise<boolean> {
+  try {
+    const params = new URLSearchParams({ id });
+    if (email) params.set('email', email.trim().toLowerCase());
+    const res = await fetch(`${API_BASE}/api/conversations?${params.toString()}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  } catch (err) {
+    console.error('Failed to delete conversation from Cloudflare:', err);
+    return false;
+  }
+}
+
+/**
+ * Deletes an assessment session permanently from Cloudflare D1.
+ */
+export async function deleteAssessmentSessionFromCloud(id: string, email?: string): Promise<boolean> {
+  try {
+    const params = new URLSearchParams({ id });
+    if (email) params.set('email', email.trim().toLowerCase());
+    const res = await fetch(`${API_BASE}/api/assessment/sessions?${params.toString()}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  } catch (err) {
+    console.error('Failed to delete assessment session from Cloudflare:', err);
+    return false;
   }
 }
 

@@ -222,6 +222,8 @@ export type HistorySession = {
   participantHash?: string;
   userEmail?: string;
   studentName?: string;
+  sessionNumber?: number;
+  assessmentSessionId?: string;
 };
 
 export type ParticipantInfo = {

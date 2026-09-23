@@ -325,6 +325,27 @@ export default {
         });
       }
 
+      // DELETE /api/assessment/sessions?id=...&email=...
+      if (path === '/api/assessment/sessions' && request.method === 'DELETE') {
+        const id = url.searchParams.get('id');
+        const email = url.searchParams.get('email')?.trim().toLowerCase();
+        if (!id) {
+          return jsonResponse({ error: 'Missing required "id" query parameter' }, 400);
+        }
+
+        if (email) {
+          await env.DB.prepare(
+            'DELETE FROM assessment_sessions WHERE id = ? AND user_email = ?'
+          ).bind(id, email).run();
+        } else {
+          await env.DB.prepare(
+            'DELETE FROM assessment_sessions WHERE id = ?'
+          ).bind(id).run();
+        }
+
+        return jsonResponse({ success: true, deletedId: id });
+      }
+
       // ── 2. Chat Conversations (Learning / General Mode) ──
 
       // GET /api/conversations?email=...
@@ -341,28 +362,37 @@ export default {
         );
         const { results } = await stmt.bind(email).all();
 
-        const formatted = (results || []).map((row: any) => ({
-          id: row.id,
-          studentId: row.user_email,
-          userEmail: row.user_email,
-          studentName: row.student_name,
-          mode: row.mode,
-          speechAct: row.speech_act,
-          scenarioTitle: row.scenario_title || 'Speech Act Practice',
-          messages: JSON.parse(row.messages_json || '[]'),
-          score: row.score,
-          maxScore: row.max_score,
-          difficultyLevel: row.difficulty_level,
-          date: new Date(row.created_at).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          timestamp: new Date(row.created_at).toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-        }));
+        const formatted = (results || []).map((row: any) => {
+          let sessionNumber: number | undefined;
+          if (row.scenario_title) {
+            const m = row.scenario_title.match(/#(\d+)/);
+            if (m) sessionNumber = parseInt(m[1], 10);
+          }
+          return {
+            id: row.id,
+            studentId: row.user_email,
+            userEmail: row.user_email,
+            studentName: row.student_name,
+            mode: row.mode,
+            speechAct: row.speech_act,
+            scenarioTitle: row.scenario_title || 'Speech Act Practice',
+            sessionNumber,
+            assessmentSessionId: row.mode === 'assessment' ? row.id : undefined,
+            messages: JSON.parse(row.messages_json || '[]'),
+            score: row.score,
+            maxScore: row.max_score,
+            difficultyLevel: row.difficulty_level,
+            date: new Date(row.created_at).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            }),
+            timestamp: new Date(row.created_at).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          };
+        });
 
         return jsonResponse({ conversations: formatted });
       }
@@ -405,6 +435,27 @@ export default {
         ).run();
 
         return jsonResponse({ success: true, id: body.id });
+      }
+
+      // DELETE /api/conversations?id=...&email=...
+      if (path === '/api/conversations' && request.method === 'DELETE') {
+        const id = url.searchParams.get('id');
+        const email = url.searchParams.get('email')?.trim().toLowerCase();
+        if (!id) {
+          return jsonResponse({ error: 'Missing required "id" query parameter' }, 400);
+        }
+
+        if (email) {
+          await env.DB.prepare(
+            'DELETE FROM chat_conversations WHERE id = ? AND user_email = ?'
+          ).bind(id, email).run();
+        } else {
+          await env.DB.prepare(
+            'DELETE FROM chat_conversations WHERE id = ?'
+          ).bind(id).run();
+        }
+
+        return jsonResponse({ success: true, deletedId: id });
       }
 
       // ── 3. Granular Research Interaction Log ──
