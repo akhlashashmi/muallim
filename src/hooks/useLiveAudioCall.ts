@@ -14,7 +14,7 @@ import {
   playCallEndTone,
   playCallErrorTone,
 } from '../lib/audio-cues';
-import { stripThinkingPreamble } from '../lib/markdown-utils';
+import { stripThinkingPreamble, formatSpokenWordSpacing } from '../lib/markdown-utils';
 
 export type StartLiveCallOptions = LiveStartOptions;
 
@@ -80,7 +80,7 @@ export function mergeStreamingText(existing: string, incoming: string): string {
   const lowerExisting = trimmedExisting.toLowerCase();
   const lowerIncoming = trimmedIncoming.toLowerCase();
   if (lowerIncoming.startsWith(lowerExisting)) {
-    return trimmedIncoming;
+    return incoming.trimStart();
   }
 
   // 3. Word-level overlap detection:
@@ -110,7 +110,7 @@ export function mergeStreamingText(existing: string, incoming: string): string {
     const lastWord = existing.split(/\s+/).pop() || '';
     if (lastWord.length >= 2) {
       const lowerLastWord = lastWord.toLowerCase();
-      if (lowerIncoming.startsWith(lowerLastWord)) {
+      if (lowerIncoming.startsWith(lowerLastWord) && lowerIncoming !== lowerLastWord) {
         const remainingIncoming = trimmedIncoming.slice(lastWord.length);
         const incomingEndsWithSpace = /\s$/.test(incoming);
         const trailing = incomingEndsWithSpace ? ' ' : '';
@@ -120,33 +120,34 @@ export function mergeStreamingText(existing: string, incoming: string): string {
   }
 
   // 5. Punctuation handling
-  // If incoming starts with punctuation like .,!?:;)]}', attach directly without space
-  const startsWithPunctuation = /^[.,!?:;)\]}'’”]/.test(trimmedIncoming);
-  if (startsWithPunctuation) {
-    return existing.trimEnd() + incoming.trimStart();
+  // If incoming starts with attached punctuation like .,!?:;)]}', attach directly without space
+  const isAttachedPunctuation = /^[.,!?:;)\]}'’”]/.test(trimmedIncoming);
+  if (isAttachedPunctuation) {
+    const incomingEndsWithSpace = /\s$/.test(incoming);
+    const trailing = incomingEndsWithSpace ? ' ' : '';
+    return `${trimmedExisting}${trimmedIncoming}${trailing}`;
   }
 
-  // If existing ends with sentence punctuation (. ! ?), and incoming starts with a word, add a space
-  const endsWithSentencePunct = /[.!?]$/.test(trimmedExisting);
-  const endsWithClausePunct = /[,;:]$/.test(trimmedExisting);
+  // If incoming is a contraction like 's, 're, 've, 'd, 'll, n't
+  const isContraction = /^('(?:s|re|ve|d|ll|m)|n't)\b/i.test(trimmedIncoming);
+  if (isContraction) {
+    const incomingEndsWithSpace = /\s$/.test(incoming);
+    const trailing = incomingEndsWithSpace ? ' ' : '';
+    return `${trimmedExisting}${trimmedIncoming}${trailing}`;
+  }
+
+  // If existing ends with open punctuation like ( [ { " “
+  const endsWithOpenPunct = /[\(\[\{"“]$/.test(trimmedExisting);
+  if (endsWithOpenPunct) {
+    const incomingEndsWithSpace = /\s$/.test(incoming);
+    const trailing = incomingEndsWithSpace ? ' ' : '';
+    return `${trimmedExisting}${trimmedIncoming}${trailing}`;
+  }
+
+  // 6. Default: distinct words ALWAYS get a space between them
   const incomingEndsWithSpace = /\s$/.test(incoming);
   const trailing = incomingEndsWithSpace ? ' ' : '';
-
-  if (endsWithSentencePunct || endsWithClausePunct) {
-    return `${trimmedExisting} ${trimmedIncoming}${trailing}`;
-  }
-
-  // 6. Whitespace preservation:
-  const existingEndsWithSpace = /\s$/.test(existing);
-  const incomingStartsWithSpace = /^\s/.test(incoming);
-
-  if (existingEndsWithSpace || incomingStartsWithSpace) {
-    // Exactly one space between existing and incoming, plus any trailing space on incoming
-    return `${trimmedExisting} ${trimmedIncoming}${trailing}`;
-  }
-
-  // 7. Subword continuation: e.g. "res" + "po" -> "respo", "respo" + "nd" -> "respond"
-  return existing + incoming;
+  return `${trimmedExisting} ${trimmedIncoming}${trailing}`;
 }
 
 export function useLiveAudioCall() {
@@ -362,7 +363,7 @@ export function useLiveAudioCall() {
                 if (last && last.speaker === speaker) {
                   let updatedText = mergeStreamingText(last.text, text);
                   if (speaker === 'assistant') {
-                    updatedText = stripThinkingPreamble(updatedText);
+                    updatedText = formatSpokenWordSpacing(stripThinkingPreamble(updatedText));
                   }
                   if (updatedText === last.text) {
                     return current;
@@ -377,7 +378,9 @@ export function useLiveAudioCall() {
 
                 // Speaker changed: finalize and trim previous speaker's message
                 if (last && last.speaker !== speaker) {
-                  const rawPrev = last.speaker === 'assistant' ? stripThinkingPreamble(last.text) : last.text;
+                  const rawPrev = last.speaker === 'assistant'
+                    ? formatSpokenWordSpacing(stripThinkingPreamble(last.text))
+                    : last.text;
                   const trimmedPrev = rawPrev.trim();
                   if (trimmedPrev !== last.text) {
                     list[list.length - 1] = { ...last, text: trimmedPrev };
@@ -386,7 +389,7 @@ export function useLiveAudioCall() {
 
                 let initialText = text.trimStart();
                 if (speaker === 'assistant') {
-                  initialText = stripThinkingPreamble(initialText);
+                  initialText = formatSpokenWordSpacing(stripThinkingPreamble(initialText));
                 }
                 if (!initialText.trim()) return current;
 

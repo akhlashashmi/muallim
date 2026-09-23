@@ -234,10 +234,7 @@ export class GeminiLiveClient {
                 .join('');
             }
             if (assistantText) {
-              const cleanText = stripThinkingPreamble(assistantText);
-              if (cleanText) {
-                this.options.callbacks.onTranscript('assistant', cleanText);
-              }
+              this.options.callbacks.onTranscript('assistant', assistantText);
             }
 
             // Audio parts from model turn

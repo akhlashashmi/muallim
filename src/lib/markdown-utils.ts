@@ -9,6 +9,15 @@
  */
 export function stripThinkingPreamble(rawText: string): string {
   if (!rawText || typeof rawText !== 'string') return '';
+
+  const hasMarkup = /<(?:thought|thinking)\b/i.test(rawText) || /^\[(?:thought|thinking)/i.test(rawText);
+  const hasMetaHeading = /(?:^|\n)(?:#+\s*|\*\*)?(?:Initiating\s+(?:the\s+)?interaction|Suggesting\s+(?:a\s+)?speech\s+act|Analyzing\s+.*|Planning\s+.*|Formulating\s+.*|Thinking\s*:?|Reasoning\s*:?|Internal\s+thought\s*:?|Meta-plan\s*:?)(?:\*\*)?/i.test(rawText.trim());
+  const hasMetaPreamble = /\b(I've taken on the role|My primary objective is|I'm prepared to transition|I'm focusing on ensuring|I've homed in on|I feel confident that this will provide|I'll craft a warm|setting the stage for)\b/i.test(rawText);
+
+  if (!hasMarkup && !hasMetaHeading && !hasMetaPreamble) {
+    return rawText;
+  }
+
   let cleaned = rawText;
 
   // 1. Remove XML/HTML-like thought or thinking blocks: <thought>...</thought>, <thinking>...</thinking>
@@ -17,10 +26,6 @@ export function stripThinkingPreamble(rawText: string): string {
 
   // 2. Remove bracketed thoughts like [Thought: ...] or [Thinking: ...]
   cleaned = cleaned.replace(/^\[(?:thought|thinking)[^\]]*\]/gi, '');
-
-  // 3. Detect meta-planning headings and preambles
-  const hasMetaHeading = /(?:^|\n)(?:#+\s*|\*\*)?(?:Initiating\s+(?:the\s+)?interaction|Suggesting\s+(?:a\s+)?speech\s+act|Analyzing\s+.*|Planning\s+.*|Formulating\s+.*|Thinking\s*:?|Reasoning\s*:?|Internal\s+thought\s*:?|Meta-plan\s*:?)(?:\*\*)?/i.test(cleaned.trim());
-  const hasMetaPreamble = /\b(I've taken on the role|My primary objective is|I'm prepared to transition|I'm focusing on ensuring|I've homed in on|I feel confident that this will provide|I'll craft a warm|setting the stage for)\b/i.test(cleaned);
 
   if (hasMetaHeading || hasMetaPreamble) {
     // Break into paragraphs
@@ -65,10 +70,64 @@ export function stripThinkingPreamble(rawText: string): string {
   return cleaned.trim();
 }
 
+/**
+ * Repairs missing spaces between words and punctuation resulting from streaming speech transcription.
+ * E.g., "AkhlasAhmed" -> "Akhlas Ahmed", "doingwell, thankyou" -> "doing well, thank you", "orApology" -> "or Apology"
+ */
+export function formatSpokenWordSpacing(text: string): string {
+  if (!text || typeof text !== 'string') return '';
+  let res = text;
+
+  // 1. Split CamelCase runs where a lowercase letter is immediately followed by an uppercase letter
+  // E.g. "AkhlasAhmed" -> "Akhlas Ahmed", "orApology" -> "or Apology"
+  res = res.replace(/([a-z])([A-Z])/g, '$1 $2');
+
+  // 2. Fix common collapsed words/phrases from streaming speech
+  const wordRepairs: Array<[RegExp, string]> = [
+    [/\bdoingwell\b/gi, 'doing well'],
+    [/\bthankyou\b/gi, 'thank you'],
+    [/\bWhichspeechactwould\b/gi, 'Which speech act would'],
+    [/\bwhichspeechactwould\b/gi, 'which speech act would'],
+    [/\bspeechactwould\b/gi, 'speech act would'],
+    [/\bspeechact\b/gi, 'speech act'],
+    [/\bactwould\b/gi, 'act would'],
+    [/\byouliketo\b/gi, 'you like to'],
+    [/\byouwouldliketo\b/gi, 'you would like to'],
+    [/\bliketo\b/gi, 'like to'],
+    [/\bpracticetoday\b/gi, 'practice today'],
+    [/\bhowareyou\b/gi, 'how are you'],
+    [/\bhowabout\b/gi, 'how about'],
+    [/\bwouldyou\b/gi, 'would you'],
+    [/\bcanyou\b/gi, 'can you'],
+    [/\bcouldyou\b/gi, 'could you'],
+    [/\bwantto\b/gi, 'want to'],
+    [/\bneedto\b/gi, 'need to'],
+    [/\bniceto\b/gi, 'nice to'],
+    [/\bgreatto\b/gi, 'great to'],
+    [/\bletstart\b/gi, "let's start"],
+    [/\bletsstart\b/gi, "let's start"],
+  ];
+
+  for (const [pattern, replacement] of wordRepairs) {
+    res = res.replace(pattern, replacement);
+  }
+
+  // 3. Ensure punctuation followed by a letter has a space: e.g. "well,thank you" -> "well, thank you"
+  res = res.replace(/([,;:.!?])([A-Za-z])/g, '$1 $2');
+
+  // 4. Remove unwanted space before punctuation: "hello !" -> "hello!"
+  res = res.replace(/\s+([,;:.!?])/g, '$1');
+
+  // 5. Collapse duplicate spaces (preserve newlines)
+  res = res.replace(/[ \t]{2,}/g, ' ');
+
+  return res.trim();
+}
+
 export function formatMarkdownResponse(rawText: string): string {
   if (!rawText || typeof rawText !== 'string') return '';
 
-  let text = stripThinkingPreamble(rawText).trim();
+  let text = formatSpokenWordSpacing(stripThinkingPreamble(rawText)).trim();
 
   // If text already has well-structured markdown (contains headers and lists with newlines),
   // just normalize extra line breaks and return.

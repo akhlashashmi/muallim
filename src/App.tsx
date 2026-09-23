@@ -68,7 +68,7 @@ import {
   deleteAssessmentSessionFromCloud,
 } from './lib/cloud-client';
 import { useLiveAudioCall } from './hooks/useLiveAudioCall';
-import { stripThinkingPreamble } from './lib/markdown-utils';
+import { stripThinkingPreamble, formatSpokenWordSpacing } from './lib/markdown-utils';
 
 import { LoginScreen } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
@@ -134,7 +134,7 @@ function sanitizeSavedMessages(messages: ChatMessage[]): ChatMessage[] {
   if (!Array.isArray(messages)) return [];
   return messages.map((m) => {
     if (m.role === 'assistant' && m.text) {
-      const clean = stripThinkingPreamble(m.text).trim();
+      const clean = formatSpokenWordSpacing(stripThinkingPreamble(m.text)).trim();
       return clean !== m.text ? { ...m, text: clean } : m;
     }
     return m;
@@ -1356,7 +1356,9 @@ export default function App() {
       let updated = [...currentMessages];
       let hasChanges = false;
       callState.transcripts.forEach((t) => {
-        const rawClean = t.speaker === 'assistant' ? stripThinkingPreamble(t.text) : t.text;
+        const rawClean = t.speaker === 'assistant'
+          ? formatSpokenWordSpacing(stripThinkingPreamble(t.text))
+          : t.text;
         const clean = rawClean.trim();
         if (!clean) return;
         const idx = updated.findIndex((m) => m.id === t.id);
