@@ -3,30 +3,33 @@ import {
   Database,
   Download,
   Search,
-  ArrowLeft,
   RefreshCw,
   Copy,
   Check,
   Eye,
   EyeOff,
-  UserCheck,
+  Users,
   FileText,
   FileSpreadsheet,
   Layers,
   Award,
-  Clock,
   X,
   ChevronRight,
   ShieldCheck,
+  CheckCircle2,
+  TrendingUp,
+  Sparkles,
+  Filter,
+  BarChart2,
 } from 'lucide-react';
 import type { AdminResearchData } from '../types/api';
 import { fetchAllAdminResearchData, downloadAdminExport } from '../lib/cloud-client';
 
 interface AdminResearchDataPageProps {
-  onBackToApp: () => void;
+  onBackToApp?: () => void;
 }
 
-export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ onBackToApp }) => {
+export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () => {
   const [data, setData] = useState<AdminResearchData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -71,7 +74,7 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
       let matchesSpeechAct = true;
       if (speechActFilter !== 'all') {
         matchesSpeechAct = (s.turns || []).some(
-          (t: any) => t.scenario.speechAct.toLowerCase() === speechActFilter.toLowerCase()
+          (t: any) => t.scenario?.speechAct?.toLowerCase() === speechActFilter.toLowerCase()
         );
       }
 
@@ -81,19 +84,21 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
 
   return (
     <div className="admin-clean-page">
-      {/* ── Top Bar ── */}
+      {/* ── Modern Top Bar ── */}
       <header className="admin-clean-topbar">
         <div className="admin-clean-brand">
-          <button className="admin-clean-back" onClick={onBackToApp} title="Return to student app">
-            <ArrowLeft size={16} />
-            <span>Exit Admin</span>
-          </button>
           <div className="admin-clean-title-group">
-            <div className="admin-clean-title-badge">
+            <div className="admin-live-pill">
+              <span className="live-dot-pulse" />
               <Database size={13} />
-              <span>D1 Cloud Research</span>
+              <span>Cloudflare D1 Live Research</span>
             </div>
-            <h1 className="admin-clean-title">Research & Evaluation Portal</h1>
+            <h1 className="admin-clean-title">
+              Pragmatics Research & Evaluation Portal
+            </h1>
+            <p className="admin-clean-subtitle">
+              Empirical speech-act assessment dataset, longitudinal session tracking & SPSS / R export pipeline
+            </p>
           </div>
         </div>
 
@@ -104,100 +109,150 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
             onClick={() => setShowIdentifiableInfo(!showIdentifiableInfo)}
             title="Toggle between de-identified Participant Hashes and student names/emails"
           >
-            {showIdentifiableInfo ? <EyeOff size={14} /> : <Eye size={14} />}
+            {showIdentifiableInfo ? <EyeOff size={15} /> : <Eye size={15} />}
             <span>{showIdentifiableInfo ? 'Mask Identities' : 'Reveal Identities'}</span>
           </button>
 
           <button
             type="button"
-            className="admin-clean-btn"
+            className="admin-clean-btn admin-clean-btn--refresh"
             onClick={loadData}
             disabled={loading}
             title="Refresh database records"
           >
-            <RefreshCw size={14} className={loading ? 'spin' : ''} />
-            <span>Refresh</span>
+            <RefreshCw size={15} className={loading ? 'spin' : ''} />
+            <span>Refresh Data</span>
           </button>
         </div>
       </header>
 
       <main className="admin-clean-content">
-        {/* ── Metric Summary Strip ── */}
-        <section className="admin-clean-metrics-strip">
-          <div className="admin-metric-strip-item">
-            <span className="metric-strip-label">Participants</span>
-            <span className="metric-strip-num">{data?.metrics.totalParticipants ?? 0}</span>
+        {/* ── Exciting Modern Metric Analytics Cards ── */}
+        <section className="admin-clean-metrics-strip" aria-label="Research Metrics Overview">
+          {/* Card 1: Participants */}
+          <div className="admin-metric-card card--indigo">
+            <div className="metric-card-top">
+              <span className="metric-strip-label">Participants</span>
+              <div className="metric-icon-wrap icon-indigo">
+                <Users size={18} />
+              </div>
+            </div>
+            <div className="metric-card-value">
+              <span className="metric-strip-num">{data?.metrics.totalParticipants ?? 0}</span>
+              <span className="metric-badge-pill">De-identified</span>
+            </div>
+            <span className="metric-subtext">Active student cohorts</span>
           </div>
-          <div className="admin-metric-strip-item">
-            <span className="metric-strip-label">Sessions</span>
-            <span className="metric-strip-num">{data?.metrics.totalSessions ?? 0}</span>
+
+          {/* Card 2: Sessions */}
+          <div className="admin-metric-card card--cyan">
+            <div className="metric-card-top">
+              <span className="metric-strip-label">Total Sessions</span>
+              <div className="metric-icon-wrap icon-cyan">
+                <Layers size={18} />
+              </div>
+            </div>
+            <div className="metric-card-value">
+              <span className="metric-strip-num">{data?.metrics.totalSessions ?? 0}</span>
+              <span className="metric-badge-pill">15-Slot Protocol</span>
+            </div>
+            <span className="metric-subtext">Longitudinal assessment runs</span>
           </div>
-          <div className="admin-metric-strip-item">
-            <span className="metric-strip-label">Evaluated Turns</span>
-            <span className="metric-strip-num">{data?.metrics.totalEvaluatedTurns ?? 0}</span>
+
+          {/* Card 3: Evaluated Turns */}
+          <div className="admin-metric-card card--emerald">
+            <div className="metric-card-top">
+              <span className="metric-strip-label">Evaluated Turns</span>
+              <div className="metric-icon-wrap icon-emerald">
+                <CheckCircle2 size={18} />
+              </div>
+            </div>
+            <div className="metric-card-value">
+              <span className="metric-strip-num">{data?.metrics.totalEvaluatedTurns ?? 0}</span>
+              <span className="metric-badge-pill">SPSS & R Ready</span>
+            </div>
+            <span className="metric-subtext">Pragmatic speech act turns</span>
           </div>
-          <div className="admin-metric-strip-item">
-            <span className="metric-strip-label">Mean Pragmatic Score</span>
-            <span className="metric-strip-num">
-              {data?.metrics.averageScoreOverall ? `${data.metrics.averageScoreOverall}/10` : '—'}
-            </span>
+
+          {/* Card 4: Mean Pragmatic Score */}
+          <div className="admin-metric-card card--amber">
+            <div className="metric-card-top">
+              <span className="metric-strip-label">Mean Pragmatic Score</span>
+              <div className="metric-icon-wrap icon-amber">
+                <Award size={18} />
+              </div>
+            </div>
+            <div className="metric-card-value">
+              <span className="metric-strip-num">
+                {data?.metrics.averageScoreOverall ? `${data.metrics.averageScoreOverall}` : '—'}
+                <span className="metric-denom">/10</span>
+              </span>
+              <span className="metric-badge-pill">Rubric Avg</span>
+            </div>
+            <span className="metric-subtext">Pragmatic appropriateness</span>
           </div>
         </section>
 
-        {/* ── Compact Export Toolbar ── */}
+        {/* ── Modern Export Dataset Toolbar ── */}
         <section className="admin-clean-export-section">
-          <div className="export-section-label">
-            <Download size={15} />
-            <span>Export Datasets:</span>
+          <div className="export-section-head">
+            <div className="export-section-title">
+              <Download size={16} />
+              <span>Research Dataset Export Pipeline</span>
+            </div>
+            <span className="export-section-desc">
+              Download sanitized datasets formatted for empirical research analysis, SPSS, and R
+            </span>
           </div>
+
           <div className="export-btn-group">
             <button
               type="button"
-              className="export-pill-btn export-pill-btn--primary"
+              className="export-pill-btn export-pill-btn--transcripts"
               onClick={() => downloadAdminExport('transcripts', 'md')}
               title="Download human-readable Markdown transcripts"
             >
-              <FileText size={13} />
+              <FileText size={14} />
               <span>Transcripts (.md)</span>
             </button>
 
             <button
               type="button"
-              className="export-pill-btn"
+              className="export-pill-btn export-pill-btn--spss"
               onClick={() => downloadAdminExport('slots', 'csv')}
               title="Download turn-by-turn spreadsheet for SPSS and R"
             >
-              <FileSpreadsheet size={13} />
+              <FileSpreadsheet size={14} />
               <span>SPSS / R Turns (CSV)</span>
             </button>
 
             <button
               type="button"
-              className="export-pill-btn"
+              className="export-pill-btn export-pill-btn--sessions"
               onClick={() => downloadAdminExport('sessions', 'csv')}
               title="Download longitudinal session summary spreadsheet"
             >
-              <FileSpreadsheet size={13} />
+              <BarChart2 size={14} />
               <span>Sessions Summary (CSV)</span>
             </button>
 
             <button
               type="button"
-              className="export-pill-btn"
+              className="export-pill-btn export-pill-btn--corpus"
               onClick={() => downloadAdminExport('corpus', 'json')}
               title="Download complete raw hierarchical database corpus"
             >
-              <Database size={13} />
+              <Database size={14} />
               <span>Corpus (JSON)</span>
             </button>
 
             <button
               type="button"
-              className="export-pill-btn"
+              className="export-pill-btn export-pill-btn--deid"
               onClick={() => downloadAdminExport('hashmap', 'csv')}
               title="Download participant de-identification crosswalk"
             >
-              <ShieldCheck size={13} />
+              <ShieldCheck size={14} />
               <span>De-ID Key (CSV)</span>
             </button>
           </div>
@@ -208,41 +263,71 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
           {/* Filters Bar */}
           <div className="admin-table-filters-row">
             <div className="table-search-box">
-              <Search size={14} />
+              <Search size={15} />
               <input
                 type="text"
-                placeholder="Search by participant hash, email, or session..."
+                placeholder="Search participant hash, email, or session..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
               {searchQuery && (
-                <button type="button" className="search-clear-btn" onClick={() => setSearchQuery('')}>
-                  <X size={12} />
+                <button
+                  type="button"
+                  className="search-clear-btn"
+                  onClick={() => setSearchQuery('')}
+                  title="Clear search"
+                >
+                  <X size={13} />
                 </button>
               )}
             </div>
 
+            {/* Quick Filter Pills */}
             <div className="table-filter-group">
-              <select
-                value={speechActFilter}
-                onChange={(e) => setSpeechActFilter(e.target.value)}
-                className="filter-select"
-              >
-                <option value="all">All Speech Acts</option>
-                <option value="request">Request</option>
-                <option value="refusal">Refusal</option>
-                <option value="apology">Apology</option>
-              </select>
+              <div className="filter-pill-selector">
+                <span className="filter-selector-label">Speech Act:</span>
+                <button
+                  type="button"
+                  className={`filter-chip ${speechActFilter === 'all' ? 'filter-chip--active' : ''}`}
+                  onClick={() => setSpeechActFilter('all')}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  className={`filter-chip chip--request ${speechActFilter === 'request' ? 'filter-chip--active' : ''}`}
+                  onClick={() => setSpeechActFilter('request')}
+                >
+                  Request
+                </button>
+                <button
+                  type="button"
+                  className={`filter-chip chip--refusal ${speechActFilter === 'refusal' ? 'filter-chip--active' : ''}`}
+                  onClick={() => setSpeechActFilter('refusal')}
+                >
+                  Refusal
+                </button>
+                <button
+                  type="button"
+                  className={`filter-chip chip--apology ${speechActFilter === 'apology' ? 'filter-chip--active' : ''}`}
+                  onClick={() => setSpeechActFilter('apology')}
+                >
+                  Apology
+                </button>
+              </div>
 
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="filter-select"
-              >
-                <option value="all">All Statuses</option>
-                <option value="completed">Completed (15/15)</option>
-                <option value="in_progress">In Progress</option>
-              </select>
+              <div className="filter-pill-selector">
+                <span className="filter-selector-label">Status:</span>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="filter-select-modern"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="completed">Completed (15/15)</option>
+                  <option value="in_progress">In Progress</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -254,19 +339,19 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
                   <th>Participant</th>
                   <th>Session</th>
                   <th>Level</th>
-                  <th>Turns</th>
-                  <th>Scores (Req / Ref / Apo)</th>
-                  <th>Overall</th>
+                  <th>Protocol Turns</th>
+                  <th>Speech Act Scores (Req / Ref / Apo)</th>
+                  <th>Overall Score</th>
                   <th>Date</th>
-                  <th>Dialogue</th>
+                  <th style={{ textAlign: 'right' }}>Dialogue</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
                     <td colSpan={8} className="table-loading-cell">
-                      <RefreshCw size={18} className="spin" />
-                      <span>Loading research records from Cloudflare D1…</span>
+                      <RefreshCw size={22} className="spin" />
+                      <span>Loading empirical research records from Cloudflare D1…</span>
                     </td>
                   </tr>
                 ) : filteredSessions.length === 0 ? (
@@ -280,6 +365,8 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
                     const completedTurns = (session.turns || []).filter(
                       (t: any) => t.status === 'completed' || (t.response && t.feedback)
                     ).length;
+                    const percentComplete = Math.round((completedTurns / 15) * 100);
+                    const isFullyCompleted = completedTurns === 15 || session.status === 'completed';
 
                     return (
                       <tr
@@ -290,7 +377,7 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
                         {/* Participant info */}
                         <td className="participant-cell">
                           <div className="participant-badge-row">
-                            <code className="participant-hash-code" title="Participant Hash">
+                            <code className="participant-hash-code" title="De-identified Participant Hash">
                               {session.participantHash}
                             </code>
                             <button
@@ -300,9 +387,9 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
                               title="Copy Participant Hash"
                             >
                               {copiedHash === session.participantHash ? (
-                                <Check size={11} className="text-success" />
+                                <Check size={12} className="text-success" />
                               ) : (
-                                <Copy size={11} />
+                                <Copy size={12} />
                               )}
                             </button>
                           </div>
@@ -315,9 +402,10 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
 
                         {/* Session Number */}
                         <td>
-                          <span className="session-number-badge">
-                            Session #{session.sessionNumber}
-                          </span>
+                          <div className="session-number-pill">
+                            <span className={`status-dot ${isFullyCompleted ? 'status-dot--done' : 'status-dot--active'}`} />
+                            <span>Session #{session.sessionNumber}</span>
+                          </div>
                         </td>
 
                         {/* Difficulty Level */}
@@ -328,11 +416,16 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
                         {/* Turns Progress */}
                         <td>
                           <div className="turns-progress-cell">
-                            <span className="turns-text">{completedTurns} / 15</span>
+                            <div className="turns-progress-meta">
+                              <span className="turns-text">
+                                <strong>{completedTurns}</strong> / 15
+                              </span>
+                              <span className="turns-pct">{percentComplete}%</span>
+                            </div>
                             <div className="mini-progress-bar">
                               <div
-                                className="mini-progress-fill"
-                                style={{ width: `${(completedTurns / 15) * 100}%` }}
+                                className={`mini-progress-fill ${isFullyCompleted ? 'fill--done' : 'fill--active'}`}
+                                style={{ width: `${percentComplete}%` }}
                               />
                             </div>
                           </div>
@@ -341,25 +434,27 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
                         {/* Act scores */}
                         <td>
                           <div className="scores-chip-row">
-                            <span className="score-act req">
-                              {session.requestAvgScore ? `${session.requestAvgScore}` : '—'}
+                            <span className="score-act-chip req" title="Request average score">
+                              <small>Req</small>
+                              <strong>{session.requestAvgScore ? `${session.requestAvgScore}` : '—'}</strong>
                             </span>
-                            <span className="score-sep">/</span>
-                            <span className="score-act ref">
-                              {session.refusalAvgScore ? `${session.refusalAvgScore}` : '—'}
+                            <span className="score-act-chip ref" title="Refusal average score">
+                              <small>Ref</small>
+                              <strong>{session.refusalAvgScore ? `${session.refusalAvgScore}` : '—'}</strong>
                             </span>
-                            <span className="score-sep">/</span>
-                            <span className="score-act apo">
-                              {session.apologyAvgScore ? `${session.apologyAvgScore}` : '—'}
+                            <span className="score-act-chip apo" title="Apology average score">
+                              <small>Apo</small>
+                              <strong>{session.apologyAvgScore ? `${session.apologyAvgScore}` : '—'}</strong>
                             </span>
                           </div>
                         </td>
 
                         {/* Overall score */}
                         <td>
-                          <span className="score-overall">
-                            {session.averageScore ? `${session.averageScore}/10` : '—'}
-                          </span>
+                          <div className="overall-score-pill">
+                            <strong>{session.averageScore ? `${session.averageScore}` : '—'}</strong>
+                            <span>/10</span>
+                          </div>
                         </td>
 
                         {/* Date */}
@@ -373,7 +468,7 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
                         </td>
 
                         {/* Inspect action */}
-                        <td>
+                        <td style={{ textAlign: 'right' }}>
                           <button
                             type="button"
                             className="inspect-dialogue-btn"
@@ -396,20 +491,27 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
         </section>
       </main>
 
-      {/* ── Turn Dialogue Inspector Modal ── */}
+      {/* ── Modern Turn Dialogue Inspector Modal ── */}
       {selectedSession && (
         <div className="admin-modal-overlay" onClick={() => setSelectedSession(null)}>
           <div className="admin-modal-container" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div className="modal-header-info">
-                <h2>Session #{selectedSession.sessionNumber} Dialogue Inspection</h2>
+                <div className="modal-top-badges">
+                  <span className="modal-badge-session">Session #{selectedSession.sessionNumber}</span>
+                  <span className="modal-badge-level">{selectedSession.difficultyLevel}</span>
+                  {selectedSession.averageScore ? (
+                    <span className="modal-badge-score">Score: {selectedSession.averageScore}/10</span>
+                  ) : (
+                    <span className="modal-badge-score in-prog">In Progress</span>
+                  )}
+                </div>
+                <h2>Dialogue & Pragmatic Evaluation Transcript</h2>
                 <div className="modal-header-meta">
                   <span>Participant: <code>{selectedSession.participantHash}</code></span>
                   {showIdentifiableInfo && (
                     <span>· {selectedSession.studentName} ({selectedSession.userEmail})</span>
                   )}
-                  <span>· {selectedSession.difficultyLevel}</span>
-                  <span>· Score: {selectedSession.averageScore ? `${selectedSession.averageScore}/10` : 'In Progress'}</span>
                 </div>
               </div>
               <button
@@ -426,36 +528,67 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = ({ on
               {(selectedSession.turns || []).map((turn: any, i: number) => {
                 const isAnswered = !!turn.response;
                 const feedback = turn.feedback;
+                const act = (turn.scenario?.speechAct || 'request').toLowerCase();
 
                 return (
                   <div key={i} className={`turn-dialogue-card ${isAnswered ? 'answered' : 'pending'}`}>
                     <div className="turn-card-head">
-                      <span className={`turn-act-pill ${turn.scenario.speechAct}`}>
-                        Turn {turn.slotIndex + 1}/15 · {turn.scenario.speechAct.toUpperCase()}
+                      <span className={`turn-act-pill act-${act}`}>
+                        Turn {turn.slotIndex !== undefined ? turn.slotIndex + 1 : i + 1}/15 · {act.toUpperCase()}
                       </span>
                       {feedback?.score !== undefined && (
-                        <span className="turn-score-badge">Score: {feedback.score}/10 ({feedback.rating})</span>
+                        <span className="turn-score-badge">
+                          Score: <strong>{feedback.score}/10</strong> {feedback.rating ? `(${feedback.rating})` : ''}
+                        </span>
                       )}
                     </div>
 
-                    <h4 className="turn-scenario-title">{turn.scenario.title}</h4>
-                    <p className="turn-scenario-desc">{turn.scenario.description}</p>
-                    <p className="turn-scenario-prompt"><strong>Prompt:</strong> {turn.scenario.promptQuestion}</p>
+                    <h4 className="turn-scenario-title">{turn.scenario?.title || `Scenario ${i + 1}`}</h4>
+                    {turn.scenario?.context && (
+                      <p className="turn-scenario-context"><strong>Context:</strong> {turn.scenario.context}</p>
+                    )}
+                    <p className="turn-scenario-desc">{turn.scenario?.description}</p>
+                    {turn.scenario?.promptQuestion && (
+                      <p className="turn-scenario-prompt"><strong>Task Prompt:</strong> {turn.scenario.promptQuestion}</p>
+                    )}
 
                     <div className="turn-exchange-box">
                       <div className="student-response-block">
-                        <span className="exchange-label">Student Response:</span>
+                        <span className="exchange-label">Participant Submission:</span>
                         <p className="exchange-text">
-                          {turn.response ? `“${turn.response}”` : <em>[No response submitted yet]</em>}
+                          {turn.response ? `“${turn.response}”` : <em className="text-muted">[No response submitted yet]</em>}
                         </p>
                       </div>
 
                       {feedback && (
                         <div className="ai-feedback-block">
-                          <span className="exchange-label">AI Evaluator Feedback:</span>
+                          <span className="exchange-label">AI Examiner Feedback:</span>
                           <p className="feedback-summary">{feedback.summary}</p>
                           {feedback.modelResponse && (
-                            <p className="feedback-model"><strong>Model Response:</strong> “{feedback.modelResponse}”</p>
+                            <div className="feedback-model-box">
+                              <span className="model-label">Suggested Model Response:</span>
+                              <p className="feedback-model">“{feedback.modelResponse}”</p>
+                            </div>
+                          )}
+                          {feedback.strengths && feedback.strengths.length > 0 && (
+                            <div className="feedback-points-group">
+                              <span className="points-label strengths-label">Identified Strengths:</span>
+                              <ul className="points-list">
+                                {feedback.strengths.map((s: string, idx: number) => (
+                                  <li key={idx}>{s}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {feedback.improvements && feedback.improvements.length > 0 && (
+                            <div className="feedback-points-group">
+                              <span className="points-label improvements-label">Areas for Refinement:</span>
+                              <ul className="points-list">
+                                {feedback.improvements.map((imp: string, idx: number) => (
+                                  <li key={idx}>{imp}</li>
+                                ))}
+                              </ul>
+                            </div>
                           )}
                         </div>
                       )}

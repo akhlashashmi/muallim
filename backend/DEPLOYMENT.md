@@ -76,8 +76,8 @@ Current Version ID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 
 ## Live Production Deployment
 
-- **Live URL (Unified UI + Backend)**: [https://serverless-teacher.akhlasahmed1122.workers.dev](https://serverless-teacher.akhlasahmed1122.workers.dev)
-- **Health Check**: [https://serverless-teacher.akhlasahmed1122.workers.dev/api/health](https://serverless-teacher.akhlasahmed1122.workers.dev/api/health)
+- **Live URL (Unified UI + Backend)**: [https://muallim.akhlashashmi.workers.dev](https://muallim.akhlashashmi.workers.dev)
+- **Health Check**: [https://muallim.akhlashashmi.workers.dev/api/health](https://muallim.akhlashashmi.workers.dev/api/health)
 - **Cloudflare D1 Database ID**: `233ade15-a469-43ba-9b05-2d978ee296e8` (`teacher_research_db`)
 
 ---
