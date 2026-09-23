@@ -5520,11 +5520,11 @@ input:checked + .toggle-slider:before {
   gap: 22px;
 }
 
-/* ── Exciting Modern Metric Cards ── */
+/* ── Clean, Minimal Metric Cards ── */
 .admin-clean-metrics-strip {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
+  gap: 14px;
 }
 
 @media (max-width: 960px) {
@@ -5542,238 +5542,140 @@ input:checked + .toggle-slider:before {
 .admin-metric-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 18px 20px;
+  border-radius: 10px;
+  padding: 14px 18px;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 8px;
-  position: relative;
-  overflow: hidden;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03), 0 10px 24px -4px rgba(15, 23, 42, 0.04);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  gap: 4px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-
-.admin-metric-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 14px 14px 0 0;
-}
-
-.admin-metric-card.card--indigo::before { background: linear-gradient(90deg, #6366f1, #818cf8); }
-.admin-metric-card.card--cyan::before { background: linear-gradient(90deg, #06b6d4, #38bdf8); }
-.admin-metric-card.card--emerald::before { background: linear-gradient(90deg, #10b981, #34d399); }
-.admin-metric-card.card--amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
 
 .admin-metric-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06), 0 16px 32px -6px rgba(15, 23, 42, 0.08);
   border-color: #cbd5e1;
-}
-
-.metric-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .metric-strip-label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: #64748b;
-  flex: 1;
-}
-
-.metric-icon-wrap {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #ffffff;
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.icon-indigo {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
-}
-
-.icon-cyan {
-  background: linear-gradient(135deg, #06b6d4, #0284c7);
-  box-shadow: 0 4px 12px rgba(6, 182, 212, 0.3);
-}
-
-.icon-emerald {
-  background: linear-gradient(135deg, #10b981, #059669);
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
-}
-
-.icon-amber {
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
 }
 
 .metric-card-value {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .metric-strip-num {
-  font-size: 28px;
-  font-weight: 850;
+  font-size: 24px;
+  font-weight: 800;
   color: #0f172a;
   letter-spacing: -0.02em;
   line-height: 1;
 }
 
-.metric-denom {
-  font-size: 16px;
-  font-weight: 600;
-  color: #94a3b8;
-  margin-left: 2px;
-}
-
 .metric-badge-pill {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 650;
   color: #475569;
   background: #f1f5f9;
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: 4px;
+}
+
+.metric-badge-pill.badge-gain {
+  background: #ecfdf5;
+  color: #059669;
 }
 
 .metric-subtext {
-  font-size: 12px;
+  font-size: 11.5px;
   color: #94a3b8;
-  font-weight: 500;
+  margin-top: 2px;
 }
 
-/* ── Modern Export Dataset Toolbar ── */
-.admin-clean-export-section {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 16px 20px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.02);
+/* ── Modern Compact Export Dropdown ── */
+.export-dropdown-wrapper {
+  position: relative;
+  display: inline-block;
 }
 
-.export-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.export-section-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13.5px;
-  font-weight: 750;
-  color: #0f172a;
-  letter-spacing: -0.01em;
-}
-
-.export-section-desc {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.export-btn-group {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-}
-
-.export-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 650;
-  padding: 7px 13px;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
+.admin-clean-btn--export {
   background: #ffffff;
   color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.admin-clean-btn--export:hover {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+.export-dropdown-card {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 290px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 12px 30px -4px rgba(15, 23, 42, 0.15), 0 4px 10px -2px rgba(15, 23, 42, 0.05);
+  padding: 6px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: fadeIn 0.15s ease-out;
+}
+
+.export-menu-header {
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  padding: 6px 10px 4px;
+}
+
+.export-menu-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  text-align: left;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-  transition: all 0.18s ease;
+  width: 100%;
+  transition: background 0.15s ease;
 }
 
-.export-pill-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06);
+.export-menu-item:hover {
+  background: #f1f5f9;
 }
 
-.export-pill-btn--transcripts {
-  border-color: #c7d2fe;
-  background: #eef2ff;
-  color: #4338ca;
-}
-.export-pill-btn--transcripts:hover {
-  background: #e0e7ff;
-  border-color: #a5b4fc;
+.export-menu-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
-.export-pill-btn--spss {
-  border-color: #a7f3d0;
-  background: #ecfdf5;
-  color: #047857;
-}
-.export-pill-btn--spss:hover {
-  background: #d1fae5;
-  border-color: #6ee7b7;
+.export-menu-item-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #0f172a;
 }
 
-.export-pill-btn--sessions {
-  border-color: #fde68a;
-  background: #fffbeb;
-  color: #b45309;
-}
-.export-pill-btn--sessions:hover {
-  background: #fef3c7;
-  border-color: #fcd34d;
-}
-
-.export-pill-btn--corpus {
-  border-color: #bae6fd;
-  background: #f0f9ff;
-  color: #0369a1;
-}
-.export-pill-btn--corpus:hover {
-  background: #e0f2fe;
-  border-color: #7dd3fc;
-}
-
-.export-pill-btn--deid {
-  border-color: #fbcfe8;
-  background: #fdf2f8;
-  color: #be185d;
-}
-.export-pill-btn--deid:hover {
-  background: #fce7f3;
-  border-color: #f472b6;
+.export-menu-item-sub {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.3;
 }
 
 /* ── Modern Table Section ── */
@@ -7099,59 +7001,56 @@ input:checked + .toggle-slider:before {
   box-shadow: 0 4px 20px -2px rgba(5, 150, 105, 0.08);
 }
 
-/* Participant Header - Symmetrical CSS Grid across all cards */
-.participant-card-header {
-  display: grid;
-  grid-template-columns: minmax(220px, 1.8fr) 125px 210px 95px 120px 105px;
-  align-items: center;
-  padding: 11px 18px;
-  cursor: pointer;
-  user-select: none;
-  background: #ffffff;
-  transition: background 0.15s ease;
-  gap: 14px;
+/* ══════════════════════════════════════════════════════════════════════
+   ── Longitudinal Student Progress Table & Trajectory Trays ──
+   ══════════════════════════════════════════════════════════════════════ */
+
+.participant-longitudinal-table {
+  width: 100%;
 }
 
-.participant-card-header:hover {
+.admin-table-row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.admin-table-row:hover td {
   background: #f8fafc;
 }
 
-.participant-header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+.admin-table-row--expanded td {
+  background: #f1f5f9 !important;
+  font-weight: 500;
 }
 
-.participant-expand-toggle-btn {
+.participant-expand-icon-btn {
   background: transparent;
   border: none;
-  padding: 2px;
+  padding: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #64748b;
+  color: #94a3b8;
   cursor: pointer;
   border-radius: 4px;
-  transition: color 0.15s;
-  flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s ease;
 }
 
-.participant-card-header:hover .participant-expand-toggle-btn {
+.participant-expand-icon-btn.icon-rotated {
+  transform: rotate(90deg);
   color: #059669;
 }
 
-.participant-id-col {
+.participant-id-cell {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
 }
 
-.participant-badge-row {
+.participant-hash-wrap {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .participant-hash-code {
@@ -7165,152 +7064,163 @@ input:checked + .toggle-slider:before {
   border: 1px solid #e2e8f0;
 }
 
-.real-identity-hint {
+.participant-real-name {
   font-size: 11px;
   color: #64748b;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 240px;
 }
 
-/* Let the 4 stats directly populate grid tracks 2, 3, 4, 5 for pixel-perfect vertical alignment */
-.participant-header-stats {
-  display: contents;
-}
-
-.participant-stat-pill {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  background: transparent;
-  padding: 0;
-  border: none;
-  min-width: 0;
-}
-
-.stat-pill-label {
-  font-size: 9.5px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #64748b;
-  line-height: 1.1;
-}
-
-.stat-pill-val {
+.sessions-count-text {
   font-size: 12.5px;
-  font-weight: 650;
   color: #0f172a;
-  white-space: nowrap;
-  line-height: 1.2;
 }
 
-.stat-pill-val small {
-  font-size: 11px;
-  font-weight: 500;
+.sessions-count-text strong {
+  font-weight: 700;
+}
+
+.sessions-count-text small {
   color: #64748b;
+  font-size: 11px;
 }
 
-/* Trajectory & Delta */
-.trajectory-values {
+.baseline-latest-cell {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 12.5px;
-  font-weight: 700;
   color: #0f172a;
-  white-space: nowrap;
 }
 
-.trajectory-arrow {
-  color: #94a3b8;
-  flex-shrink: 0;
-}
-
-.delta-badge {
+.gain-badge {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  font-size: 10.5px;
+  gap: 3px;
+  font-size: 11px;
   font-weight: 750;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 5px;
+  white-space: nowrap;
 }
 
-.delta-positive {
-  background: #d1fae5;
+.gain-positive {
+  background: #ecfdf5;
   color: #047857;
   border: 1px solid #a7f3d0;
 }
 
-.delta-negative {
-  background: #fee2e2;
+.gain-negative {
+  background: #fef2f2;
   color: #b91c1c;
   border: 1px solid #fecaca;
 }
 
-.participant-header-action {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
+.gain-neutral {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
 }
 
-.view-details-text {
+.mean-score-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.mean-score-cell strong {
+  font-weight: 750;
+}
+
+.mean-score-cell small {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.table-row-action-link {
   font-size: 11.5px;
   font-weight: 650;
   color: #059669;
   background: #ecfdf5;
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 3px 9px;
+  border-radius: 5px;
   border: 1px solid #d1fae5;
   transition: all 0.15s ease;
   white-space: nowrap;
 }
 
-.participant-card-header:hover .view-details-text {
+.admin-table-row:hover .table-row-action-link {
   background: #059669;
   color: #ffffff;
   border-color: #059669;
 }
 
-@media (max-width: 1080px) {
-  .participant-card-header {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 12px 14px;
-  }
-  .participant-header-stats {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    flex: 1;
-  }
+/* ── Expanded Trajectory Tray ── */
+.participant-tray-row td {
+  padding: 0 !important;
+  background: #fafbfc !important;
+  border-bottom: 2px solid #e2e8f0 !important;
 }
 
-/* Participant Expanded Body (No Nested Boxes) */
-.participant-card-body {
-  padding: 16px 20px 20px;
-  background: #ffffff;
-  border-top: 1px solid #f1f5f9;
+.participant-tray-content {
+  padding: 18px 24px 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
   animation: fadeIn 0.2s ease-out;
 }
 
+.tray-milestones-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .tray-milestones-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.tray-milestone {
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-right: 1px solid #f1f5f9;
+}
+
+.tray-milestone:last-child {
+  border-right: none;
+}
+
+.tray-milestone-label {
+  font-size: 9.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.tray-milestone-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
 /* Progress SVG Chart Card - Flat, no nested borders or shadows */
 .progress-chart-card {
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  padding: 0;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: none;
 }
 
 .progress-chart-header {
@@ -7402,93 +7312,35 @@ input:checked + .toggle-slider:before {
 .dot--refusal { background: #d97706; }
 .dot--apology { background: #e11d48; }
 
-/* Longitudinal Milestones Summary - Single sleek strip, not 4 separate boxes */
-.longitudinal-milestones-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  overflow: hidden;
-  gap: 0;
-}
-
-@media (max-width: 860px) {
-  .longitudinal-milestones-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 480px) {
-  .longitudinal-milestones-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-.milestone-box {
-  background: transparent;
-  border: none;
-  border-right: 1px solid #e2e8f0;
-  border-radius: 0;
-  padding: 8px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.milestone-box:last-child {
-  border-right: none;
-}
-
-.milestone-label {
-  font-size: 9.5px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #64748b;
-}
-
-.milestone-val {
-  font-size: 14.5px;
-  font-weight: 800;
-  color: #0f172a;
-}
-
-/* Timeline of sessions within participant - Flat, seamless table */
-.participant-sessions-timeline {
+/* Session Runs Sub-table inside Tray */
+.tray-sessions-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 2px;
 }
 
-.timeline-heading {
+.tray-sessions-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 750;
-  color: #334155;
-  margin: 0;
+  color: #475569;
 }
 
-.timeline-sessions-table-wrap {
-  background: transparent;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  overflow-x: auto;
-  box-shadow: none;
-}
-
-.timeline-table {
+.tray-sessions-subtable {
   width: 100%;
   border-collapse: collapse;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
   font-size: 12px;
 }
 
-.timeline-table th {
+.tray-sessions-subtable th {
   background: #f8fafc;
-  color: #475569;
+  color: #64748b;
   font-size: 10px;
   font-weight: 750;
   text-transform: uppercase;
@@ -7498,13 +7350,13 @@ input:checked + .toggle-slider:before {
   white-space: nowrap;
 }
 
-.timeline-table td {
+.tray-sessions-subtable td {
   padding: 8px 12px;
   border-bottom: 1px solid #f1f5f9;
   vertical-align: middle;
 }
 
-.timeline-table tbody tr:hover td {
+.tray-sessions-subtable tr:hover td {
   background: #f8fafc;
 }
 

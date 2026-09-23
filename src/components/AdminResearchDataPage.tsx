@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Database,
   Download,
@@ -48,6 +48,20 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
   // De-identification mask toggle
   const [showIdentifiableInfo, setShowIdentifiableInfo] = useState<boolean>(false);
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
+
+  // Export menu dropdown
+  const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Modal inspection
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
@@ -199,6 +213,7 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
         </div>
 
         <div className="admin-clean-actions">
+          {/* Identity mask toggle */}
           <button
             type="button"
             className={`admin-clean-btn ${showIdentifiableInfo ? 'admin-clean-btn--active' : ''}`}
@@ -209,6 +224,97 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
             <span>{showIdentifiableInfo ? 'Mask Identities' : 'Reveal Identities'}</span>
           </button>
 
+          {/* Export Dataset Dropdown */}
+          <div className="export-dropdown-wrapper" ref={exportMenuRef}>
+            <button
+              type="button"
+              className="admin-clean-btn admin-clean-btn--export"
+              onClick={() => setExportMenuOpen((prev) => !prev)}
+              aria-expanded={exportMenuOpen}
+              title="Download research datasets (SPSS, R, CSV, Transcripts)"
+            >
+              <Download size={15} />
+              <span>Export Datasets</span>
+              <ChevronDown size={13} />
+            </button>
+
+            {exportMenuOpen && (
+              <div className="export-dropdown-card" role="menu">
+                <div className="export-menu-header">Research Data Export Formats</div>
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    downloadAdminExport('slots', 'csv');
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <FileSpreadsheet size={15} className="text-emerald" />
+                  <div className="export-menu-item-text">
+                    <span className="export-menu-item-title">SPSS / R Turns Matrix</span>
+                    <span className="export-menu-item-sub">Turn-by-turn CSV with speech-act rubric scores</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    downloadAdminExport('sessions', 'csv');
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <BarChart2 size={15} className="text-amber" />
+                  <div className="export-menu-item-text">
+                    <span className="export-menu-item-title">Session Summaries</span>
+                    <span className="export-menu-item-sub">Session-level CSV with longitudinal learning deltas</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    downloadAdminExport('transcripts', 'md');
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <FileText size={15} className="text-indigo" />
+                  <div className="export-menu-item-text">
+                    <span className="export-menu-item-title">Human Transcripts</span>
+                    <span className="export-menu-item-sub">Markdown readable dialogues with evaluation</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    downloadAdminExport('corpus', 'json');
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <Database size={15} className="text-cyan" />
+                  <div className="export-menu-item-text">
+                    <span className="export-menu-item-title">Full Database Corpus</span>
+                    <span className="export-menu-item-sub">Hierarchical raw JSON of all sessions & turns</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    downloadAdminExport('hashmap', 'csv');
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <ShieldCheck size={15} className="text-rose" />
+                  <div className="export-menu-item-text">
+                    <span className="export-menu-item-title">De-ID Key Crosswalk</span>
+                    <span className="export-menu-item-sub">CSV crosswalk linking hashes to real identities</span>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             className="admin-clean-btn admin-clean-btn--refresh"
@@ -217,52 +323,37 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
             title="Refresh database records"
           >
             <RefreshCw size={15} className={loading ? 'spin' : ''} />
-            <span>Refresh Data</span>
+            <span>Refresh</span>
           </button>
         </div>
       </header>
 
       <main className="admin-clean-content">
-        {/* ── Metric Analytics Cards ── */}
+        {/* ── Metric Analytics Strip ── */}
         <section className="admin-clean-metrics-strip" aria-label="Research Metrics Overview">
-          {/* Card 1: Participants */}
-          <div className="admin-metric-card card--indigo">
-            <div className="metric-card-top">
-              <span className="metric-strip-label">Participants</span>
-              <div className="metric-icon-wrap icon-indigo">
-                <Users size={18} />
-              </div>
-            </div>
+          {/* Metric 1: Students */}
+          <div className="admin-metric-card">
+            <span className="metric-strip-label">Active Students</span>
             <div className="metric-card-value">
               <span className="metric-strip-num">{data?.metrics.totalParticipants ?? 0}</span>
-              <span className="metric-badge-pill">De-identified</span>
+              <span className="metric-badge-pill">Cohorts</span>
             </div>
-            <span className="metric-subtext">Active student cohorts</span>
+            <span className="metric-subtext">De-identified participants</span>
           </div>
 
-          {/* Card 2: Sessions */}
-          <div className="admin-metric-card card--cyan">
-            <div className="metric-card-top">
-              <span className="metric-strip-label">Total Sessions</span>
-              <div className="metric-icon-wrap icon-cyan">
-                <Layers size={18} />
-              </div>
-            </div>
+          {/* Metric 2: Sessions */}
+          <div className="admin-metric-card">
+            <span className="metric-strip-label">Total Sessions</span>
             <div className="metric-card-value">
               <span className="metric-strip-num">{data?.metrics.totalSessions ?? 0}</span>
-              <span className="metric-badge-pill">15-Slot Protocol</span>
+              <span className="metric-badge-pill">15-Turn Runs</span>
             </div>
-            <span className="metric-subtext">Longitudinal assessment runs</span>
+            <span className="metric-subtext">Assessment attempts recorded</span>
           </div>
 
-          {/* Card 3: Evaluated Turns */}
-          <div className="admin-metric-card card--emerald">
-            <div className="metric-card-top">
-              <span className="metric-strip-label">Evaluated Turns</span>
-              <div className="metric-icon-wrap icon-emerald">
-                <CheckCircle2 size={18} />
-              </div>
-            </div>
+          {/* Metric 3: Evaluated Turns */}
+          <div className="admin-metric-card">
+            <span className="metric-strip-label">Evaluated Turns</span>
             <div className="metric-card-value">
               <span className="metric-strip-num">{data?.metrics.totalEvaluatedTurns ?? 0}</span>
               <span className="metric-badge-pill">SPSS & R Ready</span>
@@ -270,16 +361,11 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
             <span className="metric-subtext">Pragmatic speech act turns</span>
           </div>
 
-          {/* Card 4: Mean Pragmatic Score / Learning Gain */}
-          <div className="admin-metric-card card--amber">
-            <div className="metric-card-top">
-              <span className="metric-strip-label">
-                {cohortGain !== null ? 'Cohort Learning Gain' : 'Mean Pragmatic Score'}
-              </span>
-              <div className="metric-icon-wrap icon-amber">
-                {cohortGain !== null ? <TrendingUp size={18} /> : <Award size={18} />}
-              </div>
-            </div>
+          {/* Metric 4: Mean Score / Cohort Gain */}
+          <div className="admin-metric-card">
+            <span className="metric-strip-label">
+              {cohortGain !== null ? 'Cohort Learning Delta (Δ)' : 'Mean Rubric Score'}
+            </span>
             <div className="metric-card-value">
               {cohortGain !== null ? (
                 <>
@@ -287,8 +373,8 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                     +{cohortGain}
                     <small style={{ fontSize: '15px', fontWeight: 600 }}> pts</small>
                   </span>
-                  <span className="metric-badge-pill" style={{ background: '#ecfdf5', color: '#059669' }}>
-                    Δ Baseline $\rightarrow$ Latest
+                  <span className="metric-badge-pill badge-gain">
+                    Baseline → Latest
                   </span>
                 </>
               ) : (
@@ -303,78 +389,13 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
             </div>
             <span className="metric-subtext">
               {cohortGain !== null
-                ? 'Average score improvement across cohorts'
+                ? 'Mean score improvement across attempts'
                 : 'Mean pragmatic appropriateness score'}
             </span>
           </div>
         </section>
 
-        {/* ── Modern Export Dataset Toolbar ── */}
-        <section className="admin-clean-export-section">
-          <div className="export-section-head">
-            <div className="export-section-title">
-              <Download size={16} />
-              <span>Research Dataset Export Pipeline</span>
-            </div>
-            <span className="export-section-desc">
-              Download sanitized datasets formatted for empirical research analysis, SPSS, and R
-            </span>
-          </div>
-
-          <div className="export-btn-group">
-            <button
-              type="button"
-              className="export-pill-btn export-pill-btn--transcripts"
-              onClick={() => downloadAdminExport('transcripts', 'md')}
-              title="Download human-readable Markdown transcripts"
-            >
-              <FileText size={14} />
-              <span>Transcripts (.md)</span>
-            </button>
-
-            <button
-              type="button"
-              className="export-pill-btn export-pill-btn--spss"
-              onClick={() => downloadAdminExport('slots', 'csv')}
-              title="Download turn-by-turn spreadsheet for SPSS and R"
-            >
-              <FileSpreadsheet size={14} />
-              <span>SPSS / R Turns (CSV)</span>
-            </button>
-
-            <button
-              type="button"
-              className="export-pill-btn export-pill-btn--sessions"
-              onClick={() => downloadAdminExport('sessions', 'csv')}
-              title="Download longitudinal session summary spreadsheet"
-            >
-              <BarChart2 size={14} />
-              <span>Sessions Summary (CSV)</span>
-            </button>
-
-            <button
-              type="button"
-              className="export-pill-btn export-pill-btn--corpus"
-              onClick={() => downloadAdminExport('corpus', 'json')}
-              title="Download complete raw hierarchical database corpus"
-            >
-              <Database size={14} />
-              <span>Corpus (JSON)</span>
-            </button>
-
-            <button
-              type="button"
-              className="export-pill-btn export-pill-btn--deid"
-              onClick={() => downloadAdminExport('hashmap', 'csv')}
-              title="Download participant de-identification crosswalk"
-            >
-              <ShieldCheck size={14} />
-              <span>De-ID Key (CSV)</span>
-            </button>
-          </div>
-        </section>
-
-        {/* ── Primary Dual-View Navigation Tabs ── */}
+        {/* ── View Navigation Tabs ── */}
         <section className="admin-view-tabs-section">
           <div className="admin-tab-nav" role="tablist">
             <button
@@ -384,8 +405,8 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
               className={`admin-tab-btn ${activeTab === 'participants' ? 'admin-tab-btn--active' : ''}`}
               onClick={() => setActiveTab('participants')}
             >
-              <Users size={16} />
-              <span>Participants & Progress Over Time</span>
+              <Users size={15} />
+              <span>Student Progress & Trajectories</span>
               <span className="admin-tab-badge">{allParticipantRecords.length}</span>
             </button>
 
@@ -396,23 +417,23 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
               className={`admin-tab-btn ${activeTab === 'sessions' ? 'admin-tab-btn--active' : ''}`}
               onClick={() => setActiveTab('sessions')}
             >
-              <Layers size={16} />
-              <span>All Recorded Sessions</span>
+              <Layers size={15} />
+              <span>All Assessment Sessions</span>
               <span className="admin-tab-badge">{data?.sessions?.length ?? 0}</span>
             </button>
           </div>
         </section>
 
-        {/* ── TAB 1: PARTICIPANTS & PROGRESS OVER TIME ── */}
+        {/* ── TAB 1: PARTICIPANTS & PROGRESS OVER TIME (Longitudinal Data Table) ── */}
         {activeTab === 'participants' && (
-          <section className="admin-participants-section">
+          <section className="admin-clean-table-section">
             {/* Filter and Search Bar */}
             <div className="admin-table-filters-row">
               <div className="table-search-box">
-                <Search size={15} />
+                <Search size={14} />
                 <input
                   type="text"
-                  placeholder="Search participant hash, email, or name…"
+                  placeholder="Search student hash, email, or name…"
                   value={participantSearch}
                   onChange={(e) => setParticipantSearch(e.target.value)}
                 />
@@ -430,7 +451,7 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
 
               <div className="table-filter-group">
                 <div className="filter-pill-selector">
-                  <span className="filter-selector-label">Sort By:</span>
+                  <span className="filter-selector-label">Sort:</span>
                   <select
                     value={participantSort}
                     onChange={(e) => setParticipantSort(e.target.value as any)}
@@ -445,276 +466,294 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
               </div>
             </div>
 
-            {/* Participants Expansion Cards List */}
-            <div className="participants-cards-container">
-              {loading ? (
-                <div className="admin-loading-card">
-                  <RefreshCw size={24} className="spin text-brand" />
-                  <p>Loading longitudinal student progress data from Cloudflare D1…</p>
-                </div>
-              ) : paginatedParticipants.length === 0 ? (
-                <div className="admin-empty-card">
-                  <p>No participant records found matching your search.</p>
-                </div>
-              ) : (
-                paginatedParticipants.map((p) => {
-                  const isExpanded = expandedParticipants.has(p.participantHash);
+            {/* Table Wrap */}
+            <div className="admin-table-wrap">
+              <table className="admin-data-table participant-longitudinal-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '40px', paddingLeft: '16px' }}></th>
+                    <th>Student / Participant</th>
+                    <th>Sessions</th>
+                    <th>Baseline → Latest</th>
+                    <th>Learning Gain (Δ)</th>
+                    <th>Mean Score</th>
+                    <th>Last Active</th>
+                    <th style={{ textAlign: 'right', paddingRight: '20px' }}>Trajectory</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={8} className="table-loading-cell">
+                        <RefreshCw size={20} className="spin text-brand" />
+                        <span>Loading longitudinal student progress data from Cloudflare D1…</span>
+                      </td>
+                    </tr>
+                  ) : paginatedParticipants.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="table-empty-cell">
+                        No student records found matching "{participantSearch}".
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedParticipants.map((p) => {
+                      const isExpanded = expandedParticipants.has(p.participantHash);
 
-                  return (
-                    <div
-                      key={p.participantHash}
-                      className={`participant-expansion-card ${isExpanded ? 'participant-expansion-card--open' : ''}`}
-                    >
-                      {/* Expansion Header */}
-                      <div
-                        className="participant-card-header"
-                        onClick={() => toggleParticipantExpand(p.participantHash)}
-                        role="button"
-                        tabIndex={0}
-                        aria-expanded={isExpanded}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            toggleParticipantExpand(p.participantHash);
-                          }
-                        }}
-                      >
-                        <div className="participant-header-left">
-                          <button
-                            type="button"
-                            className="participant-expand-toggle-btn"
-                            aria-label={isExpanded ? 'Collapse participant details' : 'Expand participant details'}
+                      return (
+                        <React.Fragment key={p.participantHash}>
+                          <tr
+                            className={`admin-table-row ${isExpanded ? 'admin-table-row--expanded' : ''}`}
+                            onClick={() => toggleParticipantExpand(p.participantHash)}
+                            style={{ cursor: 'pointer' }}
                           >
-                            {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                          </button>
-
-                          <div className="participant-id-col">
-                            <div className="participant-badge-row">
-                              <code className="participant-hash-code" title="De-identified Participant Hash">
-                                {p.participantHash}
-                              </code>
+                            {/* Toggle Arrow */}
+                            <td style={{ paddingLeft: '16px', width: '40px' }}>
                               <button
                                 type="button"
-                                className="copy-hash-btn"
-                                onClick={(e) => handleCopyHash(p.participantHash, e)}
-                                title="Copy Participant Hash"
+                                className={`participant-expand-icon-btn ${isExpanded ? 'icon-rotated' : ''}`}
+                                aria-label={isExpanded ? 'Collapse' : 'Expand'}
                               >
-                                {copiedHash === p.participantHash ? (
-                                  <Check size={12} className="text-success" />
-                                ) : (
-                                  <Copy size={12} />
-                                )}
+                                <ChevronRight size={15} />
                               </button>
-                            </div>
+                            </td>
 
-                            {showIdentifiableInfo && (
-                              <span className="real-identity-hint">
-                                {p.studentName} ({p.userEmail})
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Middle Stats Chips */}
-                        <div className="participant-header-stats">
-                          {/* Sessions count */}
-                          <div className="participant-stat-pill sessions-pill">
-                            <span className="stat-pill-label">Sessions</span>
-                            <span className="stat-pill-val">
-                              {p.totalSessions} <small>({p.completedSessions} complete)</small>
-                            </span>
-                          </div>
-
-                          {/* Longitudinal Score Trajectory */}
-                          {p.baselineScore !== null && p.latestScore !== null ? (
-                            <div className="participant-stat-pill trajectory-pill">
-                              <span className="stat-pill-label">Progress Trajectory</span>
-                              <div className="trajectory-values">
-                                <span className="baseline-val">{p.baselineScore.toFixed(1)}</span>
-                                <ArrowRight size={12} className="trajectory-arrow" />
-                                <span className="latest-val">{p.latestScore.toFixed(1)}</span>
-                                {p.scoreDelta !== null && (
-                                  <span
-                                    className={`delta-badge ${p.scoreDelta >= 0 ? 'delta-positive' : 'delta-negative'}`}
+                            {/* Participant Identity */}
+                            <td>
+                              <div className="participant-id-cell">
+                                <div className="participant-hash-wrap">
+                                  <code className="participant-hash-code">{p.participantHash}</code>
+                                  <button
+                                    type="button"
+                                    className="copy-hash-btn"
+                                    onClick={(e) => handleCopyHash(p.participantHash, e)}
+                                    title="Copy hash"
                                   >
-                                    {p.scoreDelta >= 0 ? (
-                                      <ArrowUpRight size={12} />
+                                    {copiedHash === p.participantHash ? (
+                                      <Check size={12} className="text-success" />
                                     ) : (
-                                      <ArrowDownRight size={12} />
+                                      <Copy size={12} />
                                     )}
-                                    {p.scoreDelta >= 0 ? `+${p.scoreDelta}` : p.scoreDelta}
-                                    {p.percentImprovement !== null && ` (${p.scoreDelta >= 0 ? '+' : ''}${p.percentImprovement}%)`}
+                                  </button>
+                                </div>
+                                {showIdentifiableInfo && (
+                                  <span className="participant-real-name">
+                                    {p.studentName} ({p.userEmail})
                                   </span>
                                 )}
                               </div>
-                            </div>
-                          ) : (
-                            <div className="participant-stat-pill">
-                              <span className="stat-pill-label">Status</span>
-                              <span className="stat-pill-val text-muted">Awaiting Evaluation</span>
-                            </div>
-                          )}
+                            </td>
 
-                          {/* Mean Score */}
-                          <div className="participant-stat-pill score-pill">
-                            <span className="stat-pill-label">Mean Score</span>
-                            <span className="stat-pill-val">
+                            {/* Sessions */}
+                            <td>
+                              <span className="sessions-count-text">
+                                <strong>{p.totalSessions}</strong> <small>({p.completedSessions} done)</small>
+                              </span>
+                            </td>
+
+                            {/* Baseline -> Latest */}
+                            <td>
+                              {p.baselineScore !== null && p.latestScore !== null ? (
+                                <div className="baseline-latest-cell">
+                                  <span>{p.baselineScore.toFixed(1)}</span>
+                                  <ArrowRight size={12} className="text-muted" />
+                                  <strong>{p.latestScore.toFixed(1)}</strong>
+                                </div>
+                              ) : (
+                                <span className="text-muted">Awaiting Eval</span>
+                              )}
+                            </td>
+
+                            {/* Learning Gain Delta */}
+                            <td>
+                              {p.scoreDelta !== null ? (
+                                <span
+                                  className={`gain-badge ${
+                                    p.scoreDelta > 0
+                                      ? 'gain-positive'
+                                      : p.scoreDelta < 0
+                                      ? 'gain-negative'
+                                      : 'gain-neutral'
+                                  }`}
+                                >
+                                  {p.scoreDelta > 0 ? (
+                                    <ArrowUpRight size={11} />
+                                  ) : p.scoreDelta < 0 ? (
+                                    <ArrowDownRight size={11} />
+                                  ) : null}
+                                  {p.scoreDelta >= 0 ? `+${p.scoreDelta}` : p.scoreDelta} pts
+                                  {p.percentImprovement !== null && ` (${p.scoreDelta >= 0 ? '+' : ''}${p.percentImprovement}%)`}
+                                </span>
+                              ) : (
+                                <span className="text-muted">—</span>
+                              )}
+                            </td>
+
+                            {/* Mean Score */}
+                            <td>
                               {p.averageScore !== null ? (
-                                <>
+                                <div className="mean-score-cell">
                                   <strong>{p.averageScore.toFixed(1)}</strong>
                                   <small>/10</small>
-                                </>
+                                </div>
                               ) : (
-                                '—'
+                                <span className="text-muted">—</span>
                               )}
-                            </span>
-                          </div>
+                            </td>
 
-                          {/* Activity date range */}
-                          <div className="participant-stat-pill date-pill">
-                            <span className="stat-pill-label">Activity Range</span>
-                            <span className="stat-pill-val" title={`First active: ${p.firstActiveDate}`}>
-                              {p.lastActiveDate}
-                            </span>
-                          </div>
-                        </div>
+                            {/* Last Active */}
+                            <td className="date-cell">{p.lastActiveDate}</td>
 
-                        {/* View Action Indicator */}
-                        <div className="participant-header-action">
-                          <span className="view-details-text">
-                            {isExpanded ? 'Hide Details' : 'View Progress'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Expanded Content: Graph & Session History */}
-                      {isExpanded && (
-                        <div className="participant-card-body">
-                          {/* 1. Visual Progress Over Time Chart */}
-                          <ParticipantProgressChart
-                            sessions={p.sessions}
-                            participantHash={p.participantHash}
-                          />
-
-                          {/* 2. Longitudinal Milestones Summary */}
-                          <div className="longitudinal-milestones-row">
-                            <div className="milestone-box">
-                              <span className="milestone-label">Baseline Score (Session 1)</span>
-                              <span className="milestone-val">
-                                {p.baselineScore !== null ? `${p.baselineScore.toFixed(1)} / 10` : '—'}
+                            {/* Action Button */}
+                            <td style={{ textAlign: 'right', paddingRight: '20px' }}>
+                              <span className="table-row-action-link">
+                                {isExpanded ? 'Hide' : 'View Trajectory'}
                               </span>
-                            </div>
-                            <div className="milestone-box">
-                              <span className="milestone-label">Latest Score</span>
-                              <span className="milestone-val">
-                                {p.latestScore !== null ? `${p.latestScore.toFixed(1)} / 10` : '—'}
-                              </span>
-                            </div>
-                            <div className="milestone-box">
-                              <span className="milestone-label">Peak Performance</span>
-                              <span className="milestone-val">
-                                {p.peakScore !== null ? `${p.peakScore.toFixed(1)} / 10` : '—'}
-                              </span>
-                            </div>
-                            <div className="milestone-box">
-                              <span className="milestone-label">Net Learning Gain (Δ)</span>
-                              <span
-                                className={`milestone-val ${p.scoreDelta !== null && p.scoreDelta >= 0 ? 'text-emerald' : ''}`}
-                              >
-                                {p.scoreDelta !== null ? `${p.scoreDelta >= 0 ? '+' : ''}${p.scoreDelta} points` : '—'}
-                              </span>
-                            </div>
-                          </div>
+                            </td>
+                          </tr>
 
-                          {/* 3. Chronological Sessions Timeline */}
-                          <div className="participant-sessions-timeline">
-                            <h5 className="timeline-heading">
-                              <Calendar size={14} />
-                              <span>Session History & Protocol Runs</span>
-                            </h5>
+                          {/* Expanded Trajectory Tray */}
+                          {isExpanded && (
+                            <tr className="participant-tray-row">
+                              <td colSpan={8} className="participant-tray-cell">
+                                <div className="participant-tray-content">
+                                  {/* Milestones Strip */}
+                                  <div className="tray-milestones-bar">
+                                    <div className="tray-milestone">
+                                      <span className="tray-milestone-label">Baseline (Session 1)</span>
+                                      <span className="tray-milestone-val">
+                                        {p.baselineScore !== null ? `${p.baselineScore.toFixed(1)} / 10` : '—'}
+                                      </span>
+                                    </div>
+                                    <div className="tray-milestone">
+                                      <span className="tray-milestone-label">Latest Evaluated</span>
+                                      <span className="tray-milestone-val">
+                                        {p.latestScore !== null ? `${p.latestScore.toFixed(1)} / 10` : '—'}
+                                      </span>
+                                    </div>
+                                    <div className="tray-milestone">
+                                      <span className="tray-milestone-label">Peak Performance</span>
+                                      <span className="tray-milestone-val">
+                                        {p.peakScore !== null ? `${p.peakScore.toFixed(1)} / 10` : '—'}
+                                      </span>
+                                    </div>
+                                    <div className="tray-milestone">
+                                      <span className="tray-milestone-label">Net Learning Gain (Δ)</span>
+                                      <span
+                                        className={`tray-milestone-val ${
+                                          p.scoreDelta !== null && p.scoreDelta > 0 ? 'text-emerald' : ''
+                                        }`}
+                                      >
+                                        {p.scoreDelta !== null ? `${p.scoreDelta >= 0 ? '+' : ''}${p.scoreDelta} pts` : '—'}
+                                      </span>
+                                    </div>
+                                  </div>
 
-                            <div className="timeline-sessions-table-wrap">
-                              <table className="timeline-table">
-                                <thead>
-                                  <tr>
-                                    <th>Session #</th>
-                                    <th>Date</th>
-                                    <th>Level</th>
-                                    <th>Turns Progress</th>
-                                    <th>Request Score</th>
-                                    <th>Refusal Score</th>
-                                    <th>Apology Score</th>
-                                    <th>Overall Score</th>
-                                    <th style={{ textAlign: 'right' }}>Dialogue</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {p.sessions.map((sess) => {
-                                    const isDone = sess.status === 'completed' || sess.turnsCompleted === 15;
-                                    return (
-                                      <tr key={sess.id}>
-                                        <td>
-                                          <div className="session-number-pill">
-                                            <span className={`status-dot ${isDone ? 'status-dot--done' : 'status-dot--active'}`} />
-                                            <span>Session #{sess.sessionNumber}</span>
-                                          </div>
-                                        </td>
-                                        <td className="date-cell">{sess.formattedDate}</td>
-                                        <td>
-                                          <span className="level-badge">{sess.difficultyLevel}</span>
-                                        </td>
-                                        <td>
-                                          <span className="turns-text">
-                                            <strong>{sess.turnsCompleted}</strong> / 15
-                                          </span>
-                                        </td>
-                                        <td>
-                                          <span className="score-act-chip req">
-                                            {sess.requestScore !== null ? sess.requestScore.toFixed(1) : '—'}
-                                          </span>
-                                        </td>
-                                        <td>
-                                          <span className="score-act-chip ref">
-                                            {sess.refusalScore !== null ? sess.refusalScore.toFixed(1) : '—'}
-                                          </span>
-                                        </td>
-                                        <td>
-                                          <span className="score-act-chip apo">
-                                            {sess.apologyScore !== null ? sess.apologyScore.toFixed(1) : '—'}
-                                          </span>
-                                        </td>
-                                        <td>
-                                          <div className="overall-score-pill">
-                                            <strong>{sess.overallScore !== null ? sess.overallScore.toFixed(1) : '—'}</strong>
-                                            <span>/10</span>
-                                          </div>
-                                        </td>
-                                        <td style={{ textAlign: 'right' }}>
-                                          <button
-                                            type="button"
-                                            className="inspect-dialogue-btn"
-                                            onClick={() => setSelectedSession(sess)}
-                                          >
-                                            <span>Inspect</span>
-                                            <ChevronRight size={13} />
-                                          </button>
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
+                                  {/* Visual Progress Over Time SVG Chart */}
+                                  <ParticipantProgressChart
+                                    sessions={p.sessions}
+                                    participantHash={p.participantHash}
+                                  />
+
+                                  {/* Session Runs Sub-table */}
+                                  <div className="tray-sessions-section">
+                                    <div className="tray-sessions-head">
+                                      <Calendar size={13} />
+                                      <span>Assessment History & Dialogue Runs</span>
+                                    </div>
+
+                                    <table className="tray-sessions-subtable">
+                                      <thead>
+                                        <tr>
+                                          <th>Run #</th>
+                                          <th>Date</th>
+                                          <th>Level</th>
+                                          <th>Turns</th>
+                                          <th>Request</th>
+                                          <th>Refusal</th>
+                                          <th>Apology</th>
+                                          <th>Overall</th>
+                                          <th style={{ textAlign: 'right' }}>Dialogue</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {p.sessions.map((sess) => {
+                                          const isDone = sess.status === 'completed' || sess.turnsCompleted === 15;
+                                          return (
+                                            <tr key={sess.id}>
+                                              <td>
+                                                <div className="session-number-pill">
+                                                  <span
+                                                    className={`status-dot ${
+                                                      isDone ? 'status-dot--done' : 'status-dot--active'
+                                                    }`}
+                                                  />
+                                                  <span>Session #{sess.sessionNumber}</span>
+                                                </div>
+                                              </td>
+                                              <td className="date-cell">{sess.formattedDate}</td>
+                                              <td>
+                                                <span className="level-badge">{sess.difficultyLevel}</span>
+                                              </td>
+                                              <td>
+                                                <span className="turns-text">
+                                                  <strong>{sess.turnsCompleted}</strong> / 15
+                                                </span>
+                                              </td>
+                                              <td>
+                                                <span className="score-act-chip req">
+                                                  {sess.requestScore !== null ? sess.requestScore.toFixed(1) : '—'}
+                                                </span>
+                                              </td>
+                                              <td>
+                                                <span className="score-act-chip ref">
+                                                  {sess.refusalScore !== null ? sess.refusalScore.toFixed(1) : '—'}
+                                                </span>
+                                              </td>
+                                              <td>
+                                                <span className="score-act-chip apo">
+                                                  {sess.apologyScore !== null ? sess.apologyScore.toFixed(1) : '—'}
+                                                </span>
+                                              </td>
+                                              <td>
+                                                <div className="overall-score-pill">
+                                                  <strong>
+                                                    {sess.overallScore !== null ? sess.overallScore.toFixed(1) : '—'}
+                                                  </strong>
+                                                  <span>/10</span>
+                                                </div>
+                                              </td>
+                                              <td style={{ textAlign: 'right' }}>
+                                                <button
+                                                  type="button"
+                                                  className="inspect-dialogue-btn"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setSelectedSession(sess);
+                                                  }}
+                                                >
+                                                  <span>Inspect</span>
+                                                  <ChevronRight size={13} />
+                                                </button>
+                                              </td>
+                                            </tr>
+                                          );
+                                        })}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
             </div>
 
-            {/* Participants Universal Pagination */}
+            {/* Universal Pagination */}
             <AdminPagination
               currentPage={participantPage}
               totalItems={filteredParticipants.length}
@@ -724,7 +763,7 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                 setParticipantPageSize(newSize);
                 setParticipantPage(1);
               }}
-              itemLabel="participants"
+              itemLabel="students"
             />
           </section>
         )}
