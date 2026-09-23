@@ -5,12 +5,16 @@ class PcmPlaybackProcessor extends AudioWorkletProcessor {
     this.outputSampleRate = sampleRate;
     this.queue = [];
     this.offset = 0;
+    this.levelSumSquares = 0;
+    this.levelSampleCount = 0;
     this.port.onmessage = (event) => {
       const message = event.data || {};
       if (message.type === 'clear') {
         this.queue = [];
         this.offset = 0;
-        this.port.postMessage({ type: 'playbackLevel', level: 0 });
+        this.levelSumSquares = 0;
+        this.levelSampleCount = 0;
+        this.port.postMessage({ type: 'playbackLevel', level: 0, isPlaying: false });
         return;
       }
       if (message.type === 'audio' && message.buffer) {
@@ -73,11 +77,15 @@ class PcmPlaybackProcessor extends AudioWorkletProcessor {
       }
     }
 
+    this.levelSumSquares += sum;
+    this.levelSampleCount += firstChannel.length;
     this.levelTick = (this.levelTick || 0) + 1;
-    if (this.levelTick >= 38) {
+    if (this.levelTick >= 18) {
       this.levelTick = 0;
-      const rms = Math.sqrt(sum / firstChannel.length);
-      const isPlaying = rms > 0.005 || this.queue.length > 0;
+      const rms = Math.sqrt(this.levelSumSquares / Math.max(1, this.levelSampleCount));
+      this.levelSumSquares = 0;
+      this.levelSampleCount = 0;
+      const isPlaying = this.queue.length > 0 || rms > 0.005;
       this.port.postMessage({
         type: 'playbackLevel',
         level: Math.min(1, rms * 8),

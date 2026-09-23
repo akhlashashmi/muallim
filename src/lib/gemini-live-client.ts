@@ -88,26 +88,8 @@ export class GeminiLiveClient {
   private ws: WebSocket | null = null;
   private isClosed = false;
   private isReady = false;
-  private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private options: LiveConnectOptions) {}
-
-  private startKeepalive(): void {
-    this.stopKeepalive();
-    this.keepaliveTimer = setInterval(() => {
-      if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isReady) {
-        // Ping Gemini Live with an empty media chunk to keep the WebSocket active
-        this.sendJson({ realtimeInput: { mediaChunks: [] } });
-      }
-    }, 15000);
-  }
-
-  private stopKeepalive(): void {
-    if (this.keepaliveTimer !== null) {
-      clearInterval(this.keepaliveTimer);
-      this.keepaliveTimer = null;
-    }
-  }
 
   public connect(): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -134,7 +116,6 @@ export class GeminiLiveClient {
         if (!settled) {
           settled = true;
           this.isReady = true;
-          this.startKeepalive();
           resolve();
           this.options.callbacks.onReady();
 
@@ -156,7 +137,6 @@ export class GeminiLiveClient {
       const settleReject = (err: Error) => {
         if (!settled) {
           settled = true;
-          this.stopKeepalive();
           reject(err);
         }
       };
@@ -243,8 +223,13 @@ export class GeminiLiveClient {
             // Teacher speech transcription (outputTranscription)
             const outTranscription =
               serverContent.outputTranscription || serverContent.output_transcription;
-            if (outTranscription?.text) {
-              this.options.callbacks.onTranscript('assistant', outTranscription.text);
+            const assistantText =
+              (typeof outTranscription?.text === 'string' && outTranscription.text) ||
+              (Array.isArray(outTranscription?.parts)
+                ? outTranscription.parts.map((p: any) => p?.text || '').join('')
+                : '');
+            if (assistantText) {
+              this.options.callbacks.onTranscript('assistant', assistantText);
             }
 
             // Audio parts from model turn
@@ -256,6 +241,8 @@ export class GeminiLiveClient {
                 if (inlineData?.data) {
                   const pcmBuffer = base64ToArrayBuffer(inlineData.data);
                   this.options.callbacks.onAudioData(pcmBuffer);
+                } else if (part.text && !assistantText) {
+                  this.options.callbacks.onTranscript('assistant', part.text);
                 }
               }
             }
@@ -263,8 +250,13 @@ export class GeminiLiveClient {
             // Student user input transcription (inputTranscription)
             const inTranscription =
               serverContent.inputTranscription || serverContent.input_transcription;
-            if (inTranscription?.text) {
-              this.options.callbacks.onTranscript('user', inTranscription.text);
+            const userText =
+              (typeof inTranscription?.text === 'string' && inTranscription.text) ||
+              (Array.isArray(inTranscription?.parts)
+                ? inTranscription.parts.map((p: any) => p?.text || '').join('')
+                : '');
+            if (userText) {
+              this.options.callbacks.onTranscript('user', userText);
             }
 
             // Turn complete
@@ -285,7 +277,6 @@ export class GeminiLiveClient {
       };
 
       this.ws.onclose = (event: CloseEvent) => {
-        this.stopKeepalive();
         if (!settled) {
           let reasonMsg = event.reason?.trim() || '';
           if (event.code === 1008) {
@@ -356,7 +347,6 @@ export class GeminiLiveClient {
   public close(): void {
     this.isClosed = true;
     this.isReady = false;
-    this.stopKeepalive();
     if (this.ws) {
       try {
         if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {

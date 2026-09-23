@@ -2,13 +2,23 @@ class MicCaptureProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.targetSampleRate = options.processorOptions?.targetSampleRate || 16000;
-    this.chunkSamples = options.processorOptions?.chunkSamples || 1600;
+    this.chunkSamples = options.processorOptions?.chunkSamples || 1600; // 100ms at 16kHz
     this.sourceSampleRate = sampleRate;
     this.ratio = this.sourceSampleRate / this.targetSampleRate;
-    this.pending = [];
-    this.output = [];
-    this.readOffset = 0;
-    this.levelTick = 0;
+
+    // Fixed chunk output buffer (1600 Int16 samples)
+    this.pcmChunk = new Int16Array(this.chunkSamples);
+    this.pcmIndex = 0;
+
+    // Resampling state: fractional index and last sample across block boundaries
+    this.resampleIndex = 0;
+    this.lastInputSample = 0;
+
+    // Continuous RMS level accumulation across 100% of samples
+    this.rmsSumSquares = 0;
+    this.rmsSampleCount = 0;
+    this.levelTickSamples = 0;
+    this.levelIntervalSamples = Math.floor(this.sourceSampleRate * 0.05); // ~50ms
   }
 
   process(inputs) {
@@ -17,45 +27,66 @@ class MicCaptureProcessor extends AudioWorkletProcessor {
       return true;
     }
 
-    let sum = 0;
-    for (let i = 0; i < input.length; i += 1) {
-      const sample = input[i];
-      this.pending.push(sample);
-      sum += sample * sample;
+    const inputLen = input.length;
+
+    // 1. Continuous RMS accumulation across ALL input samples
+    for (let i = 0; i < inputLen; i += 1) {
+      const s = input[i];
+      this.rmsSumSquares += s * s;
+    }
+    this.rmsSampleCount += inputLen;
+    this.levelTickSamples += inputLen;
+
+    if (this.levelTickSamples >= this.levelIntervalSamples) {
+      const rms = Math.sqrt(this.rmsSumSquares / Math.max(1, this.rmsSampleCount));
+      // Boost RMS to standard 0..1 UI level
+      this.port.postMessage({ type: 'level', level: Math.min(1, rms * 6) });
+      this.rmsSumSquares = 0;
+      this.rmsSampleCount = 0;
+      this.levelTickSamples = 0;
     }
 
-    while (this.readOffset + 1 < this.pending.length) {
-      const index = Math.floor(this.readOffset);
-      const fraction = this.readOffset - index;
-      const current = this.pending[index] || 0;
-      const next = this.pending[index + 1] || current;
-      const sample = current + (next - current) * fraction;
-      this.output.push(Math.max(-1, Math.min(1, sample)));
-      this.readOffset += this.ratio;
-
-      if (this.output.length >= this.chunkSamples) {
-        const pcm = new Int16Array(this.output.length);
-        for (let i = 0; i < this.output.length; i += 1) {
-          const value = this.output[i];
-          pcm[i] = value < 0 ? value * 0x8000 : value * 0x7fff;
+    // 2. Resampling from sourceSampleRate to targetSampleRate (16kHz)
+    if (Math.abs(this.sourceSampleRate - this.targetSampleRate) < 1) {
+      // 1:1 direct copy if sample rates match
+      for (let i = 0; i < inputLen; i += 1) {
+        const s = Math.max(-1, Math.min(1, input[i]));
+        this.pcmChunk[this.pcmIndex] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        this.pcmIndex += 1;
+        if (this.pcmIndex >= this.chunkSamples) {
+          const chunkBuffer = this.pcmChunk.buffer.slice(0);
+          this.port.postMessage({ type: 'audio', buffer: chunkBuffer }, [chunkBuffer]);
+          this.pcmIndex = 0;
         }
-        this.port.postMessage({ type: 'audio', buffer: pcm.buffer }, [pcm.buffer]);
-        this.output = [];
       }
+      return true;
     }
 
-    if (this.readOffset > 4096) {
-      const consumed = Math.floor(this.readOffset);
-      this.pending = this.pending.slice(consumed);
-      this.readOffset -= consumed;
+    // Resampling with linear interpolation
+    let srcIdx = this.resampleIndex;
+    while (srcIdx < inputLen) {
+      const idxFloor = Math.floor(srcIdx);
+      const frac = srcIdx - idxFloor;
+      const s0 = idxFloor >= 0 ? input[idxFloor] : this.lastInputSample;
+      const s1 = (idxFloor + 1 < inputLen) ? input[idxFloor + 1] : input[inputLen - 1];
+      const interpolated = s0 + (s1 - s0) * frac;
+      const clamped = Math.max(-1, Math.min(1, interpolated));
+
+      this.pcmChunk[this.pcmIndex] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+      this.pcmIndex += 1;
+
+      if (this.pcmIndex >= this.chunkSamples) {
+        const chunkBuffer = this.pcmChunk.buffer.slice(0);
+        this.port.postMessage({ type: 'audio', buffer: chunkBuffer }, [chunkBuffer]);
+        this.pcmIndex = 0;
+      }
+
+      srcIdx += this.ratio;
     }
 
-    this.levelTick += 1;
-    if (this.levelTick >= 38) {
-      this.levelTick = 0;
-      const rms = Math.sqrt(sum / input.length);
-      this.port.postMessage({ type: 'level', level: Math.min(1, rms * 10) });
-    }
+    // Carry over phase offset and last sample into next block
+    this.resampleIndex = srcIdx - inputLen;
+    this.lastInputSample = input[inputLen - 1];
 
     return true;
   }

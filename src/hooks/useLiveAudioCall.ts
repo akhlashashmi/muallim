@@ -223,7 +223,7 @@ export function useLiveAudioCall() {
         return curr;
       }
       const activeSpeaker: 'user' | 'assistant' | 'idle' =
-        aLvl > 0.05 ? 'assistant' : uLvl > 0.08 ? 'user' : 'idle';
+        aLvl > 0.04 ? 'assistant' : uLvl > 0.04 ? 'user' : 'idle';
 
       return {
         ...curr,
@@ -355,13 +355,6 @@ export function useLiveAudioCall() {
             onTranscript: (speaker, text) => {
               if (!text) return;
 
-              // Filter out stray 1-3 character echo artifacts while assistant was speaking
-              const now = Date.now();
-              const isAssistantSpeaking = now - lastAssistantAudioTimeRef.current < 450;
-              if (speaker === 'user' && isAssistantSpeaking && text.trim().length <= 3) {
-                return;
-              }
-
               setState((current) => {
                 const list = [...current.transcripts];
                 const last = list[list.length - 1];
@@ -447,20 +440,13 @@ export function useLiveAudioCall() {
 
         clientRef.current = client;
 
-        // Route mic node to Gemini Live client with echo gating
+        // Route mic node to Gemini Live client with continuous streaming
         graph.micNode.port.onmessage = (event: MessageEvent) => {
           const data = event.data as { type?: string; buffer?: ArrayBuffer; level?: number };
-          const micLevel = typeof data.level === 'number' ? data.level : 0;
           if (typeof data.level === 'number') {
             updateAudioLevels(data.level, undefined);
           }
           if (data.type === 'audio' && data.buffer && !mutedRef.current) {
-            const now = Date.now();
-            const isAssistantSpeaking = now - lastAssistantAudioTimeRef.current < 450;
-            // Suppress acoustic speaker bleed while assistant is outputting speech
-            if (isAssistantSpeaking && micLevel < 0.22) {
-              return;
-            }
             client.sendAudioChunk(data.buffer);
           }
         };
