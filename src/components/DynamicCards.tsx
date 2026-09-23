@@ -148,7 +148,11 @@ export const ScenarioCard: React.FC<{
       </div>
 
       {/* Main scenario title */}
-      <h3 className="scenario-title">{scenario.title}</h3>
+      <h3 className="scenario-title">
+        {scenario.title && scenario.title.trim().toLowerCase() !== 'scenario'
+          ? scenario.title
+          : `${meta.label} Scenario`}
+      </h3>
 
       {/* Contextual badges */}
       <div className="scenario-meta-row">
@@ -173,21 +177,25 @@ export const ScenarioCard: React.FC<{
       </div>
 
       {/* Primary Hero: Scenario Narrative / Situation */}
-      <div className="scenario-narrative-card">
-        <p className="scenario-narrative-text">{scenario.description}</p>
-      </div>
+      {scenario.description && scenario.description.trim() ? (
+        <div className="scenario-narrative-card">
+          <p className="scenario-narrative-text">{scenario.description}</p>
+        </div>
+      ) : null}
 
       {/* Natural prompt question — clean and integrated without stealing visual hierarchy */}
-      <div
-        className="scenario-prompt-inline"
-        onClick={() => onSelectPrompt?.(scenario.promptQuestion)}
-        role="button"
-        tabIndex={0}
-        title="Click to focus input"
-      >
-        <span className="scenario-prompt-glyph">💬</span>
-        <p className="scenario-prompt-question">{scenario.promptQuestion}</p>
-      </div>
+      {scenario.promptQuestion && scenario.promptQuestion.trim() ? (
+        <div
+          className="scenario-prompt-inline"
+          onClick={() => onSelectPrompt?.(scenario.promptQuestion)}
+          role="button"
+          tabIndex={0}
+          title="Click to focus input"
+        >
+          <span className="scenario-prompt-glyph">💬</span>
+          <p className="scenario-prompt-question">{scenario.promptQuestion}</p>
+        </div>
+      ) : null}
 
       {/* Integrated Guidance section */}
       {hasGuidance && (

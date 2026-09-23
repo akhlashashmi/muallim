@@ -9,7 +9,27 @@ import type {
   HistorySession,
   StudentProfile,
 } from '../types/api';
-import { buildSessionScenarioSlots, TOTAL_SESSION_SCENARIOS } from './adaptive-scenarios';
+import { buildSessionScenarioSlots, TOTAL_SESSION_SCENARIOS, getAdaptiveScenario } from './adaptive-scenarios';
+
+/**
+ * Validates whether an assessment slot has a fully-populated, authentic scenario
+ * (not an ungenerated skeleton with blank fields or placeholder 'Scenario').
+ */
+export function isAssessmentSlotScenarioValid(slot?: AssessmentScenarioSlot | null): boolean {
+  if (!slot) return false;
+  const title = (slot.scenarioTitle || '').trim();
+  const desc = (slot.scenarioDescription || '').trim();
+  const prompt = (slot.scenarioPromptQuestion || '').trim();
+  return Boolean(
+    title &&
+    title.toLowerCase() !== 'scenario' &&
+    title.toLowerCase() !== 'practice scenario' &&
+    desc &&
+    desc.length > 10 &&
+    desc !== 'A scenario is being prepared.' &&
+    prompt
+  );
+}
 
 /* ── Storage ── */
 
@@ -379,9 +399,29 @@ export function reconstructMessagesFromAssessmentSession(
 
   for (let i = 0; i < session.slots.length; i++) {
     const slot = session.slots[i];
-    if (slot.status === 'pending' || (!slot.scenarioTitle && slot.status !== 'completed')) {
-      // Future slots not yet reached or active slot not yet generated
+    if (slot.status === 'pending') {
       break;
+    }
+
+    let title = slot.scenarioTitle;
+    let description = slot.scenarioDescription;
+    let context = slot.scenarioContext;
+    let promptQuestion = slot.scenarioPromptQuestion;
+
+    const hasValidScenario = isAssessmentSlotScenarioValid(slot);
+
+    if (!hasValidScenario) {
+      if (slot.status === 'completed' || slot.studentResponse) {
+        // Backfill completed turn from curated static scenario bank so history doesn't break
+        const fallback = getAdaptiveScenario(slot.speechAct, session.difficultyLevel || 'intermediate');
+        title = fallback.title;
+        description = fallback.description;
+        context = fallback.context;
+        promptQuestion = fallback.promptQuestion;
+      } else {
+        // Active slot that has not yet been generated: stop reconstruction so loadAndPresentAssessmentSlot generates it
+        break;
+      }
     }
 
     const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
@@ -395,13 +435,13 @@ export function reconstructMessagesFromAssessmentSession(
       scenario: {
         speechAct: slot.speechAct,
         scenario: {
-          title: slot.scenarioTitle,
-          context: slot.scenarioContext,
+          title,
+          context,
           relationship: 'You → Other',
           powerDistance: 'medium',
           imposition: 'medium',
-          description: slot.scenarioDescription,
-          promptQuestion: slot.scenarioPromptQuestion,
+          description,
+          promptQuestion,
         },
       },
       timestamp: slot.responseTimestamp
@@ -490,15 +530,19 @@ export function syncSessionFromMessages(
     const msg = messages[i];
     if (msg.scenario) {
       const s = msg.scenario.scenario;
-      lastScenario = {
-        speechAct: msg.scenario.speechAct,
-        scenarioId: (s as any)?.id,
-        scenarioTitle: s?.title,
-        scenarioDescription: s?.description,
-        scenarioContext: s?.context,
-        scenarioPromptQuestion: s?.promptQuestion,
-        timestamp: msg.timestamp,
-      };
+      const title = (s?.title || '').trim();
+      const desc = (s?.description || '').trim();
+      if (desc && desc.length > 10 && title && title.toLowerCase() !== 'scenario') {
+        lastScenario = {
+          speechAct: msg.scenario.speechAct,
+          scenarioId: (s as any)?.id,
+          scenarioTitle: title,
+          scenarioDescription: desc,
+          scenarioContext: s?.context,
+          scenarioPromptQuestion: s?.promptQuestion,
+          timestamp: msg.timestamp,
+        };
+      }
     }
     if (msg.role === 'user' && msg.text) {
       lastUserText = msg.text;

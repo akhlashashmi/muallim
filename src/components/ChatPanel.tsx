@@ -664,7 +664,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                               )}
 
                               {/* Structured scenario with integrated tutor guidance */}
-                              {msg.scenario?.scenario && (
+                              {msg.scenario?.scenario &&
+                                (Boolean(msg.scenario.scenario.description?.trim()) ||
+                                  (Boolean(msg.scenario.scenario.title?.trim()) &&
+                                    msg.scenario.scenario.title.trim().toLowerCase() !== 'scenario')) && (
                                 <ScenarioCard
                                   payload={msg.scenario}
                                   onInsertPhrase={handleInsertPhrase}

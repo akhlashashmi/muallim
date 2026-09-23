@@ -58,7 +58,9 @@ import {
   syncSessionFromMessages,
   reconstructAssessmentSessionFromHistory,
   deleteAssessmentSession,
+  isAssessmentSlotScenarioValid,
 } from './lib/assessment-session';
+import { getAdaptiveScenario } from './lib/adaptive-scenarios';
 import {
   syncAssessmentSessionToCloud,
   fetchAssessmentSessionsFromCloud,
@@ -132,13 +134,26 @@ function loadSavedSettings(): AppSettings {
 
 function sanitizeSavedMessages(messages: ChatMessage[]): ChatMessage[] {
   if (!Array.isArray(messages)) return [];
-  return messages.map((m) => {
-    if (m.role === 'assistant' && m.text) {
-      const clean = formatSpokenWordSpacing(stripThinkingPreamble(m.text)).trim();
-      return clean !== m.text ? { ...m, text: clean } : m;
-    }
-    return m;
-  });
+  return messages
+    .filter((m) => {
+      // Discard any corrupt empty scenario messages (missing description or placeholder 'Scenario')
+      if (m.scenario?.scenario) {
+        const s = m.scenario.scenario;
+        const title = (s.title || '').trim();
+        const desc = (s.description || '').trim();
+        if (!desc && (!title || title.toLowerCase() === 'scenario' || title.toLowerCase() === 'practice scenario')) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .map((m) => {
+      if (m.role === 'assistant' && m.text) {
+        const clean = formatSpokenWordSpacing(stripThinkingPreamble(m.text)).trim();
+        return clean !== m.text ? { ...m, text: clean } : m;
+      }
+      return m;
+    });
 }
 
 function loadSavedActiveSessions(): Record<'learning' | 'assessment', ModeSessionState> {
@@ -877,13 +892,15 @@ export default function App() {
   const slotToScenarioPayload = (slot: NonNullable<ReturnType<typeof getCurrentSlot>>): ScenarioPayload => ({
     speechAct: slot.speechAct,
     scenario: {
-      title: slot.scenarioTitle,
-      context: slot.scenarioContext,
+      title: slot.scenarioTitle && slot.scenarioTitle.trim().toLowerCase() !== 'scenario'
+        ? slot.scenarioTitle
+        : `${slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1)} Scenario`,
+      context: slot.scenarioContext || '',
       relationship: 'You → Other',
       powerDistance: 'medium',
       imposition: 'medium',
-      description: slot.scenarioDescription,
-      promptQuestion: slot.scenarioPromptQuestion,
+      description: slot.scenarioDescription || '',
+      promptQuestion: slot.scenarioPromptQuestion || 'How would you respond in English in this situation?',
     },
   });
 
@@ -898,16 +915,35 @@ export default function App() {
     const slot = session.slots[slotIdx];
     if (!slot) return existingMessages;
 
+    // Safety fallback: if slot does not have a fully populated scenario, backfill from adaptive scenario bank!
+    let effectiveSlot = slot;
+    if (!isAssessmentSlotScenarioValid(slot)) {
+      const fallback = getAdaptiveScenario(
+        slot.speechAct,
+        session.difficultyLevel || studentProfile.difficultyLevel || 'intermediate'
+      );
+      effectiveSlot = {
+        ...slot,
+        scenarioId: slot.scenarioId || fallback.id,
+        scenarioTitle: slot.scenarioTitle && slot.scenarioTitle.trim().toLowerCase() !== 'scenario'
+          ? slot.scenarioTitle
+          : fallback.title,
+        scenarioDescription: slot.scenarioDescription?.trim() || fallback.description,
+        scenarioContext: slot.scenarioContext?.trim() || fallback.context,
+        scenarioPromptQuestion: slot.scenarioPromptQuestion?.trim() || fallback.promptQuestion,
+      };
+    }
+
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const firstName = studentProfile.name.split(' ')[0] || 'there';
     const progress = getSessionProgress(session);
-    const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
+    const actLabel = effectiveSlot.speechAct.charAt(0).toUpperCase() + effectiveSlot.speechAct.slice(1);
 
     const scenarioMsg: ChatMessage = {
-      id: `slot-scenario-${slot.scenarioId}-${slotIdx}`,
+      id: `slot-scenario-${effectiveSlot.scenarioId}-${slotIdx}`,
       role: 'assistant',
       text: `**Scenario ${progress.completed + 1} of ${progress.total}** — ${actLabel} (${progress.currentScenarioInAct}/5)\n\nRead the situation below, ${firstName}, and respond in English as you naturally would.`,
-      scenario: slotToScenarioPayload(slot),
+      scenario: slotToScenarioPayload(effectiveSlot),
       timestamp: nowTime,
     };
 
@@ -958,7 +994,7 @@ export default function App() {
       if (!slot) return;
 
       // ── 1. Already generated (resumed / pre-saved in session) → present instantly ──
-      if (slot.scenarioTitle && slot.scenarioTitle.trim().length > 0) {
+      if (isAssessmentSlotScenarioValid(slot)) {
         const messagesWithSlot = presentAssessmentSlot(session, slotIdx, baseMessages);
         setSessionsByMode((prev) => {
           const next = {
@@ -982,7 +1018,14 @@ export default function App() {
 
       // ── 2. Check prefetch cache for instant delivery ──
       const cached = prefetchCacheRef.current.get(slotIdx);
-      if (cached && cached.sessionId === session.id && cached.scenarioTitle.trim()) {
+      if (
+        cached &&
+        cached.sessionId === session.id &&
+        cached.scenarioTitle?.trim() &&
+        cached.scenarioTitle.trim().toLowerCase() !== 'scenario' &&
+        cached.scenarioDescription?.trim() &&
+        cached.scenarioDescription.trim().length > 10
+      ) {
         prefetchCacheRef.current.delete(slotIdx);
         const updatedSlots = [...session.slots];
         updatedSlots[slotIdx] = {
@@ -1097,25 +1140,50 @@ export default function App() {
 
         syncAssessmentHistorySession(updatedSession, slot.speechAct, finalMessages);
       } catch (err) {
-        console.error('[Assessment] Failed to generate scenario with retry:', err);
-        const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
-        const failMsg: ChatMessage = {
-          id: `slot-fail-${slotIdx}-${Date.now()}`,
-          role: 'assistant',
-          text: `Unable to generate scenario for **${actLabel}** right now due to a network or AI service error. Please check your connection and API key.`,
-          failed: true,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        console.warn('[Assessment] AI scenario generation failed, using curated adaptive scenario bank fallback:', err);
+        const fallback = getAdaptiveScenario(
+          slot.speechAct,
+          session.difficultyLevel || studentProfile.difficultyLevel || 'intermediate'
+        );
+        const updatedSlots = [...session.slots];
+        updatedSlots[slotIdx] = {
+          ...slot,
+          scenarioId: fallback.id,
+          scenarioTitle: fallback.title,
+          scenarioDescription: fallback.description,
+          scenarioContext: fallback.context,
+          scenarioPromptQuestion: fallback.promptQuestion,
         };
-        setSessionsByMode((prev) => ({
-          ...prev,
-          assessment: {
-            ...prev.assessment,
-            messages: [...baseMessages, failMsg],
-            selectedSpeechAct: slot.speechAct,
-            activeSessionId: session.id,
-            attemptNumber: 1,
-          },
-        }));
+
+        const updatedSession: AssessmentSession = {
+          ...session,
+          slots: updatedSlots,
+        };
+
+        setActiveAssessmentSession(updatedSession);
+        saveAssessmentSession(updatedSession);
+        void syncAssessmentSessionToCloud(updatedSession, studentProfile);
+
+        const finalMessages = presentAssessmentSlot(updatedSession, slotIdx, baseMessages);
+
+        setSessionsByMode((prev) => {
+          const next = {
+            ...prev,
+            assessment: {
+              ...prev.assessment,
+              messages: finalMessages,
+              selectedSpeechAct: slot.speechAct,
+              activeSessionId: session.id,
+              attemptNumber: 1,
+            },
+          };
+          try {
+            localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+          } catch { /* ignore */ }
+          return next;
+        });
+
+        syncAssessmentHistorySession(updatedSession, slot.speechAct, finalMessages);
       }
     },
     [
@@ -1139,7 +1207,7 @@ export default function App() {
       if (nextIdx >= session.slots.length) return; // no more slots
       const nextSlot = session.slots[nextIdx];
       if (!nextSlot || nextSlot.status === 'completed') return;
-      if (nextSlot.scenarioTitle && nextSlot.scenarioTitle.trim()) return; // already generated
+      if (isAssessmentSlotScenarioValid(nextSlot)) return; // already generated
 
       // Don't re-fetch if already in flight for this slot
       if (prefetchInFlightRef.current === nextIdx) return;
@@ -1298,8 +1366,8 @@ export default function App() {
       return next;
     });
 
-    // If current slot scenario title is missing, generate it dynamically!
-    if (currentSlot && (!currentSlot.scenarioTitle || currentSlot.scenarioTitle.trim() === '')) {
+    // If current slot scenario is missing or invalid, generate it dynamically!
+    if (currentSlot && !isAssessmentSlotScenarioValid(currentSlot)) {
       void loadAndPresentAssessmentSlot(
         activeAssessmentSession,
         currentSlot.slotIndex,
@@ -1319,6 +1387,33 @@ export default function App() {
       handleResumeAssessmentSession();
     }
   }, [activeMode, activeAssessmentSession, sessionsByMode.assessment.messages.length, handleResumeAssessmentSession]);
+
+  // Auto-detect and heal any corrupt/empty scenario card in assessment mode
+  useEffect(() => {
+    if (activeMode !== 'assessment' || !activeAssessmentSession || activeAssessmentSession.status === 'completed') {
+      return;
+    }
+
+    const msgs = sessionsByMode.assessment.messages;
+    if (msgs.length === 0) return;
+    const lastMsg = msgs[msgs.length - 1];
+
+    if (lastMsg && lastMsg.role === 'assistant' && lastMsg.scenario?.scenario) {
+      const s = lastMsg.scenario.scenario;
+      const title = (s.title || '').trim().toLowerCase();
+      const desc = (s.description || '').trim();
+      const isCorrupt = !desc || title === 'scenario' || title === 'practice scenario';
+
+      if (isCorrupt) {
+        console.warn('[Assessment] Detected corrupt empty scenario card in active chat, auto-healing...');
+        const currentSlot = getCurrentSlot(activeAssessmentSession);
+        if (currentSlot) {
+          const cleanBase = msgs.slice(0, -1);
+          void loadAndPresentAssessmentSlot(activeAssessmentSession, currentSlot.slotIndex, cleanBase);
+        }
+      }
+    }
+  }, [activeMode, activeAssessmentSession, sessionsByMode.assessment.messages, loadAndPresentAssessmentSlot]);
 
   /**
    * Resilient Checkpoint Retry: Re-attempts evaluation without losing the student's answer.

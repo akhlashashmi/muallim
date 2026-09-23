@@ -7,7 +7,7 @@ import type {
   SpeechAct,
   AdminResearchData,
 } from '../types/api';
-import { buildSessionScenarioSlots } from './adaptive-scenarios';
+import { buildSessionScenarioSlots, getAdaptiveScenario } from './adaptive-scenarios';
 
 /**
  * Cloudflare Worker API Client
@@ -168,35 +168,53 @@ export async function fetchAssessmentSessionsFromCloud(
     // Map backend rows to frontend AssessmentSession format
     return data.sessions.map((row: any): AssessmentSession => {
       const turns: any[] = row.turns || [];
-      let slots: AssessmentScenarioSlot[] = turns.map((t: any, idx: number) => ({
-        slotIndex: t.slotIndex !== undefined ? t.slotIndex : idx,
-        speechAct: t.scenario?.speechAct || 'request',
-        scenarioId: t.scenario?.id || `slot-${idx}`,
-        scenarioTitle: t.scenario?.title || 'Scenario',
-        scenarioDescription: t.scenario?.description || '',
-        scenarioContext: t.scenario?.context || '',
-        scenarioPromptQuestion: t.scenario?.promptQuestion || '',
-        status: t.response ? 'completed' : 'pending',
-        studentResponse: t.response,
-        evaluation: t.feedback
-          ? {
-              speechAct: t.scenario?.speechAct || 'request',
-              overallScore: t.feedback.score,
-              rating: t.feedback.rating,
-              summary: t.feedback.summary,
-              strengths: t.feedback.strengths || [],
-              improvements: t.feedback.improvements || [],
-              missingElements: [],
-              detectedFeatures: [],
-              modelResponse: t.feedback.modelResponse || '',
-              rationale: '',
-              dimensions: t.feedback.dimensions || [],
-              nextDifficulty: row.difficultyLevel,
-            }
-          : undefined,
-        responseTimestamp: t.timestamp,
-        responseTimeMs: t.responseTimeMs,
-      }));
+      let slots: AssessmentScenarioSlot[] = turns.map((t: any, idx: number) => {
+        const speechAct: SpeechAct = t.scenario?.speechAct || 'request';
+        const rawTitle = (t.scenario?.title || '').trim();
+        let scenarioTitle = rawTitle.toLowerCase() !== 'scenario' && rawTitle.toLowerCase() !== 'practice scenario' ? rawTitle : '';
+        let scenarioDescription = (t.scenario?.description || '').trim();
+        let scenarioContext = (t.scenario?.context || '').trim();
+        let scenarioPromptQuestion = (t.scenario?.promptQuestion || '').trim();
+
+        // If turn was already completed/answered but scenario fields were blank, backfill from curated bank
+        if ((t.response || t.feedback) && (!scenarioDescription || !scenarioTitle)) {
+          const fallback = getAdaptiveScenario(speechAct, row.difficultyLevel || 'intermediate');
+          scenarioTitle = scenarioTitle || fallback.title;
+          scenarioDescription = scenarioDescription || fallback.description;
+          scenarioContext = scenarioContext || fallback.context;
+          scenarioPromptQuestion = scenarioPromptQuestion || fallback.promptQuestion;
+        }
+
+        return {
+          slotIndex: t.slotIndex !== undefined ? t.slotIndex : idx,
+          speechAct,
+          scenarioId: t.scenario?.id || `slot-${idx}`,
+          scenarioTitle,
+          scenarioDescription,
+          scenarioContext,
+          scenarioPromptQuestion,
+          status: t.response ? 'completed' : 'pending',
+          studentResponse: t.response,
+          evaluation: t.feedback
+            ? {
+                speechAct,
+                overallScore: t.feedback.score,
+                rating: t.feedback.rating,
+                summary: t.feedback.summary,
+                strengths: t.feedback.strengths || [],
+                improvements: t.feedback.improvements || [],
+                missingElements: [],
+                detectedFeatures: [],
+                modelResponse: t.feedback.modelResponse || '',
+                rationale: '',
+                dimensions: t.feedback.dimensions || [],
+                nextDifficulty: row.difficultyLevel,
+              }
+            : undefined,
+          responseTimestamp: t.timestamp,
+          responseTimeMs: t.responseTimeMs,
+        };
+      });
 
       // Ensure all 15 slots exist if fewer were saved
       if (slots.length < 15) {
