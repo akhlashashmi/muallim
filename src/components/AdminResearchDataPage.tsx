@@ -24,6 +24,7 @@ import {
   Calendar,
   ArrowUpRight,
   ArrowDownRight,
+  ArrowRight,
   Clock,
   BookOpen,
 } from 'lucide-react';
@@ -530,7 +531,7 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                               <span className="stat-pill-label">Progress Trajectory</span>
                               <div className="trajectory-values">
                                 <span className="baseline-val">{p.baselineScore.toFixed(1)}</span>
-                                <span className="trajectory-arrow">$\rightarrow$</span>
+                                <ArrowRight size={12} className="trajectory-arrow" />
                                 <span className="latest-val">{p.latestScore.toFixed(1)}</span>
                                 {p.scoreDelta !== null && (
                                   <span

@@ -100,19 +100,21 @@ export function buildParticipantProgressList(
           })
         : `Session #${s.sessionNumber || idx + 1}`;
 
-      const score = s.averageScore !== undefined && s.averageScore !== null && !isNaN(Number(s.averageScore))
+      const isSessionEvaluated = turnsCompleted > 0 || s.status === 'completed';
+
+      const score = isSessionEvaluated && s.averageScore !== undefined && s.averageScore !== null && !isNaN(Number(s.averageScore)) && Number(s.averageScore) > 0
         ? Number(s.averageScore)
         : null;
 
-      const reqScore = s.requestAvgScore !== undefined && s.requestAvgScore !== null && !isNaN(Number(s.requestAvgScore))
+      const reqScore = isSessionEvaluated && s.requestAvgScore !== undefined && s.requestAvgScore !== null && !isNaN(Number(s.requestAvgScore)) && Number(s.requestAvgScore) > 0
         ? Number(s.requestAvgScore)
         : null;
 
-      const refScore = s.refusalAvgScore !== undefined && s.refusalAvgScore !== null && !isNaN(Number(s.refusalAvgScore))
+      const refScore = isSessionEvaluated && s.refusalAvgScore !== undefined && s.refusalAvgScore !== null && !isNaN(Number(s.refusalAvgScore)) && Number(s.refusalAvgScore) > 0
         ? Number(s.refusalAvgScore)
         : null;
 
-      const apoScore = s.apologyAvgScore !== undefined && s.apologyAvgScore !== null && !isNaN(Number(s.apologyAvgScore))
+      const apoScore = isSessionEvaluated && s.apologyAvgScore !== undefined && s.apologyAvgScore !== null && !isNaN(Number(s.apologyAvgScore)) && Number(s.apologyAvgScore) > 0
         ? Number(s.apologyAvgScore)
         : null;
 

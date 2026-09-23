@@ -30,9 +30,13 @@ export const ParticipantProgressChart: React.FC<ParticipantProgressChartProps> =
     score: number;
   } | null>(null);
 
-  // Filter only sessions that have at least one valid score
+  // Filter only sessions that have at least one valid score > 0
   const validSessions = sessions.filter(
-    (s) => s.overallScore !== null || s.requestScore !== null || s.refusalScore !== null || s.apologyScore !== null
+    (s) =>
+      (s.overallScore !== null && s.overallScore > 0) ||
+      (s.requestScore !== null && s.requestScore > 0) ||
+      (s.refusalScore !== null && s.refusalScore > 0) ||
+      (s.apologyScore !== null && s.apologyScore > 0)
   );
 
   if (validSessions.length === 0) {

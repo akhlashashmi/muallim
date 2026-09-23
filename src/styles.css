@@ -7099,18 +7099,17 @@ input:checked + .toggle-slider:before {
   box-shadow: 0 4px 20px -2px rgba(5, 150, 105, 0.08);
 }
 
-/* Participant Header */
+/* Participant Header - Symmetrical CSS Grid across all cards */
 .participant-card-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(220px, 1.8fr) 125px 210px 95px 120px 105px;
   align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
+  padding: 11px 18px;
   cursor: pointer;
   user-select: none;
   background: #ffffff;
   transition: background 0.15s ease;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 14px;
 }
 
 .participant-card-header:hover {
@@ -7120,57 +7119,83 @@ input:checked + .toggle-slider:before {
 .participant-header-left {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 220px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .participant-expand-toggle-btn {
   background: transparent;
   border: none;
-  padding: 4px;
+  padding: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #64748b;
   cursor: pointer;
-  border-radius: 6px;
-  transition: color 0.15s, background 0.15s;
+  border-radius: 4px;
+  transition: color 0.15s;
+  flex-shrink: 0;
 }
 
 .participant-card-header:hover .participant-expand-toggle-btn {
   color: #059669;
-  background: #ecfdf5;
 }
 
 .participant-id-col {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+  min-width: 0;
 }
 
-.participant-header-stats {
+.participant-badge-row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.participant-hash-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  background: #f1f5f9;
+  color: #4f46e5;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-weight: 650;
+  border: 1px solid #e2e8f0;
+}
+
+.real-identity-hint {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+/* Let the 4 stats directly populate grid tracks 2, 3, 4, 5 for pixel-perfect vertical alignment */
+.participant-header-stats {
+  display: contents;
 }
 
 .participant-stat-pill {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  background: #f8fafc;
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid #f1f5f9;
+  background: transparent;
+  padding: 0;
+  border: none;
+  min-width: 0;
 }
 
 .stat-pill-label {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #64748b;
+  line-height: 1.1;
 }
 
 .stat-pill-val {
@@ -7178,6 +7203,7 @@ input:checked + .toggle-slider:before {
   font-weight: 650;
   color: #0f172a;
   white-space: nowrap;
+  line-height: 1.2;
 }
 
 .stat-pill-val small {
@@ -7186,34 +7212,30 @@ input:checked + .toggle-slider:before {
   color: #64748b;
 }
 
-/* Trajectory pill & delta badge */
-.trajectory-pill {
-  background: #f0fdf4;
-  border-color: #dcfce7;
-}
-
+/* Trajectory & Delta */
 .trajectory-values {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #0f172a;
+  white-space: nowrap;
 }
 
 .trajectory-arrow {
   color: #94a3b8;
-  font-size: 12px;
+  flex-shrink: 0;
 }
 
 .delta-badge {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 11px;
+  gap: 2px;
+  font-size: 10.5px;
   font-weight: 750;
-  padding: 2px 7px;
-  border-radius: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
 }
 
 .delta-positive {
@@ -7231,17 +7253,19 @@ input:checked + .toggle-slider:before {
 .participant-header-action {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
 }
 
 .view-details-text {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 650;
   color: #059669;
   background: #ecfdf5;
-  padding: 5px 11px;
+  padding: 4px 10px;
   border-radius: 6px;
   border: 1px solid #d1fae5;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .participant-card-header:hover .view-details-text {
@@ -7250,129 +7274,50 @@ input:checked + .toggle-slider:before {
   border-color: #059669;
 }
 
-/* Participant Expanded Body */
+@media (max-width: 1080px) {
+  .participant-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 14px;
+  }
+  .participant-header-stats {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    flex: 1;
+  }
+}
+
+/* Participant Expanded Body (No Nested Boxes) */
 .participant-card-body {
-  padding: 20px 24px;
-  background: #fafbfc;
-  border-top: 1px solid #e2e8f0;
+  padding: 16px 20px 20px;
+  background: #ffffff;
+  border-top: 1px solid #f1f5f9;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   animation: fadeIn 0.2s ease-out;
 }
 
-/* Longitudinal Milestones Summary */
-.longitudinal-milestones-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-
-@media (max-width: 860px) {
-  .longitudinal-milestones-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 480px) {
-  .longitudinal-milestones-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-.milestone-box {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.milestone-label {
-  font-size: 10.5px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #64748b;
-}
-
-.milestone-val {
-  font-size: 16px;
-  font-weight: 800;
-  color: #0f172a;
-}
-
-/* Timeline of sessions within participant */
-.participant-sessions-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.timeline-heading {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13.5px;
-  font-weight: 750;
-  color: #0f172a;
-  margin: 0;
-}
-
-.timeline-sessions-table-wrap {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  overflow-x: auto;
-}
-
-.timeline-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.timeline-table th {
-  background: #f8fafc;
-  color: #475569;
-  font-size: 10.5px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 10px 14px;
-  border-bottom: 1px solid #e2e8f0;
-  white-space: nowrap;
-}
-
-.timeline-table td {
-  padding: 10px 14px;
-  border-bottom: 1px solid #f1f5f9;
-  vertical-align: middle;
-}
-
-.timeline-table tbody tr:hover td {
-  background: #f8fafc;
-}
-
-/* Progress SVG Chart Card */
+/* Progress SVG Chart Card - Flat, no nested borders or shadows */
 .progress-chart-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px 20px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+  gap: 12px;
+  box-shadow: none;
 }
 
 .progress-chart-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -7385,11 +7330,11 @@ input:checked + .toggle-slider:before {
 .chart-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .chart-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   color: #0f172a;
   margin: 0;
@@ -7397,9 +7342,9 @@ input:checked + .toggle-slider:before {
 }
 
 .chart-session-count-badge {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: #ecfdf5;
   color: #047857;
@@ -7407,7 +7352,7 @@ input:checked + .toggle-slider:before {
 }
 
 .chart-subtitle {
-  font-size: 11.5px;
+  font-size: 11px;
   color: #64748b;
   margin: 0;
 }
@@ -7415,18 +7360,18 @@ input:checked + .toggle-slider:before {
 .chart-series-toggles {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
 }
 
 .series-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 3px 8px;
+  border-radius: 5px;
   border: 1px solid #e2e8f0;
   background: #ffffff;
   color: #64748b;
@@ -7447,8 +7392,8 @@ input:checked + .toggle-slider:before {
 }
 
 .series-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
 }
 
@@ -7456,6 +7401,112 @@ input:checked + .toggle-slider:before {
 .dot--request { background: #059669; }
 .dot--refusal { background: #d97706; }
 .dot--apology { background: #e11d48; }
+
+/* Longitudinal Milestones Summary - Single sleek strip, not 4 separate boxes */
+.longitudinal-milestones-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  gap: 0;
+}
+
+@media (max-width: 860px) {
+  .longitudinal-milestones-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .longitudinal-milestones-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.milestone-box {
+  background: transparent;
+  border: none;
+  border-right: 1px solid #e2e8f0;
+  border-radius: 0;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.milestone-box:last-child {
+  border-right: none;
+}
+
+.milestone-label {
+  font-size: 9.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.milestone-val {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+/* Timeline of sessions within participant - Flat, seamless table */
+.participant-sessions-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.timeline-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: #334155;
+  margin: 0;
+}
+
+.timeline-sessions-table-wrap {
+  background: transparent;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow-x: auto;
+  box-shadow: none;
+}
+
+.timeline-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.timeline-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.timeline-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.timeline-table tbody tr:hover td {
+  background: #f8fafc;
+}
 
 .progress-chart-svg-wrap {
   position: relative;
