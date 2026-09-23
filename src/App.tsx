@@ -309,6 +309,22 @@ export default function App() {
   );
   const assessmentSlotStartRef = useRef<number>(0); // timestamp when current slot was shown
 
+  /**
+   * Pre-fetch cache: stores AI-generated scenario data keyed by slotIndex.
+   * Populated in the background after a student submits their current slot.
+   * Consumed by loadAndPresentAssessmentSlot for instant presentation.
+   */
+  const prefetchCacheRef = useRef<Map<number, {
+    scenarioTitle: string;
+    scenarioDescription: string;
+    scenarioContext: string;
+    scenarioPromptQuestion: string;
+    sessionId: string; // guard: only use if session matches
+  }>>(new Map());
+
+  /** Tracks the in-flight prefetch promise to avoid duplicate calls */
+  const prefetchInFlightRef = useRef<number | null>(null);
+
   // Fetch central history & in-progress assessment sessions from Cloudflare D1 on mount/email change
   useEffect(() => {
     if (!studentProfile.isAuthenticated || !studentProfile.email) return;
@@ -910,7 +926,7 @@ export default function App() {
 
   /**
    * Loads or dynamically generates the scenario for the specified assessment slot with AI retries,
-   * then presents it in the chat messages.
+   * then presents it in the chat messages. Checks prefetch cache first for instant delivery.
    */
   const loadAndPresentAssessmentSlot = useCallback(
     async (
@@ -921,7 +937,7 @@ export default function App() {
       const slot = session.slots[slotIdx];
       if (!slot) return;
 
-      // If already generated (e.g. resumed or pre-generated), present immediately
+      // ── 1. Already generated (resumed / pre-saved in session) → present instantly ──
       if (slot.scenarioTitle && slot.scenarioTitle.trim().length > 0) {
         const messagesWithSlot = presentAssessmentSlot(session, slotIdx, baseMessages);
         setSessionsByMode((prev) => {
@@ -944,16 +960,56 @@ export default function App() {
         return;
       }
 
-      // Dynamic generation via AI with retry mechanism
-      const progress = getSessionProgress(session);
-      const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
+      // ── 2. Check prefetch cache for instant delivery ──
+      const cached = prefetchCacheRef.current.get(slotIdx);
+      if (cached && cached.sessionId === session.id && cached.scenarioTitle.trim()) {
+        prefetchCacheRef.current.delete(slotIdx);
+        const updatedSlots = [...session.slots];
+        updatedSlots[slotIdx] = {
+          ...slot,
+          scenarioId: slot.scenarioId || `slot-${slot.speechAct}-${slotIdx}`,
+          scenarioTitle: cached.scenarioTitle,
+          scenarioDescription: cached.scenarioDescription,
+          scenarioContext: cached.scenarioContext,
+          scenarioPromptQuestion: cached.scenarioPromptQuestion,
+        };
+        const updatedSession: AssessmentSession = { ...session, slots: updatedSlots };
+        setActiveAssessmentSession(updatedSession);
+        saveAssessmentSession(updatedSession);
+        void syncAssessmentSessionToCloud(updatedSession, studentProfile);
+
+        const finalMessages = presentAssessmentSlot(updatedSession, slotIdx, baseMessages);
+        setSessionsByMode((prev) => {
+          const next = {
+            ...prev,
+            assessment: {
+              ...prev.assessment,
+              messages: finalMessages,
+              selectedSpeechAct: slot.speechAct,
+              activeSessionId: session.id,
+              attemptNumber: 1,
+            },
+          };
+          try {
+            localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+          } catch { /* ignore */ }
+          return next;
+        });
+        syncAssessmentHistorySession(updatedSession, slot.speechAct, finalMessages);
+        console.log(`[Prefetch] Slot ${slotIdx} served from cache — instant delivery`);
+        return;
+      }
+
+      // ── 3. Dynamic generation via AI with shimmer skeleton loading state ──
       const loadingMsgId = `slot-loading-${slot.speechAct}-${slotIdx}-${Date.now()}`;
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
       const loadingMsg: ChatMessage = {
         id: loadingMsgId,
         role: 'assistant',
-        text: `Preparing **Scenario ${progress.completed + 1} of ${progress.total}** — ${actLabel} (${progress.currentScenarioInAct}/5)...`,
+        text: '',
+        scenarioLoading: true,
+        scenario: { speechAct: slot.speechAct, scenario: undefined as any },
         timestamp: nowTime,
       };
 
@@ -1022,6 +1078,7 @@ export default function App() {
         syncAssessmentHistorySession(updatedSession, slot.speechAct, finalMessages);
       } catch (err) {
         console.error('[Assessment] Failed to generate scenario with retry:', err);
+        const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
         const failMsg: ChatMessage = {
           id: `slot-fail-${slotIdx}-${Date.now()}`,
           role: 'assistant',
@@ -1052,6 +1109,58 @@ export default function App() {
   );
 
   /**
+   * Pre-fetches the next assessment slot's scenario in the background.
+   * Called after the student submits their response for the current slot.
+   * The result is stored in prefetchCacheRef for instant delivery when the student advances.
+   */
+  const prefetchNextSlotScenario = useCallback(
+    (session: AssessmentSession, currentSlotIdx: number) => {
+      const nextIdx = currentSlotIdx + 1;
+      if (nextIdx >= session.slots.length) return; // no more slots
+      const nextSlot = session.slots[nextIdx];
+      if (!nextSlot || nextSlot.status === 'completed') return;
+      if (nextSlot.scenarioTitle && nextSlot.scenarioTitle.trim()) return; // already generated
+
+      // Don't re-fetch if already in flight for this slot
+      if (prefetchInFlightRef.current === nextIdx) return;
+      prefetchInFlightRef.current = nextIdx;
+
+      console.log(`[Prefetch] Starting background generation for slot ${nextIdx} (${nextSlot.speechAct})`);
+
+      generateScenarioWithRetry({
+        apiKey: settings.apiKey,
+        teacherGender: settings.teacherGender,
+        gradeLevel: 'college',
+        chatModel: settings.chatModel,
+        speechAct: nextSlot.speechAct,
+        mode: 'assessment',
+        difficulty: session.difficultyLevel || studentProfile.difficultyLevel || 'intermediate',
+        teachingLanguage: settings.teachingLanguage,
+        studentName: studentProfile.name,
+      })
+        .then((generated) => {
+          prefetchCacheRef.current.set(nextIdx, {
+            scenarioTitle: generated.scenario.title,
+            scenarioDescription: generated.scenario.description,
+            scenarioContext: generated.scenario.context,
+            scenarioPromptQuestion: generated.scenario.promptQuestion,
+            sessionId: session.id,
+          });
+          console.log(`[Prefetch] Slot ${nextIdx} cached successfully — ready for instant delivery`);
+        })
+        .catch((err) => {
+          console.warn(`[Prefetch] Slot ${nextIdx} failed (non-blocking):`, err);
+        })
+        .finally(() => {
+          if (prefetchInFlightRef.current === nextIdx) {
+            prefetchInFlightRef.current = null;
+          }
+        });
+    },
+    [settings.apiKey, settings.teacherGender, settings.chatModel, settings.teachingLanguage, studentProfile]
+  );
+
+  /**
    * Creates a new structured assessment session (15 scenarios)
    * and presents the first scenario in the chat.
    */
@@ -1069,6 +1178,10 @@ export default function App() {
     );
     setActiveAssessmentSession(session);
     void syncAssessmentSessionToCloud(session, studentProfile);
+
+    // Clear any stale prefetch cache from previous sessions
+    prefetchCacheRef.current.clear();
+    prefetchInFlightRef.current = null;
 
     // Use session.id as the primary sessionId so the chat conversation and assessment session share the same ID
     const sessionId = session.id;
@@ -1550,6 +1663,11 @@ export default function App() {
           setActiveAssessmentSession(updatedSession);
           saveAssessmentSession(updatedSession);
           void syncAssessmentSessionToCloud(updatedSession, studentProfile);
+
+          // ── Pre-fetch next scenario in background while student reads feedback ──
+          if (updatedSession.status !== 'completed') {
+            prefetchNextSlotScenario(updatedSession, updatedSession.currentSlotIndex);
+          }
         }
 
         // Research logging

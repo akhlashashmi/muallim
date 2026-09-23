@@ -27,7 +27,7 @@ import type {
   StudentProfile,
 } from '../types/api';
 import { formatMarkdownResponse } from '../lib/markdown-utils';
-import { ScenarioCard, TeachingBlock, EvaluationCard } from './DynamicCards';
+import { ScenarioCard, TeachingBlock, EvaluationCard, ScenarioCardSkeleton } from './DynamicCards';
 import { AssessmentProgressBar } from './AssessmentProgressBar';
 import { SessionSummaryCard } from './SessionSummaryCard';
 import {
@@ -614,7 +614,15 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                         </div>
 
                         <div className="assistant-content-column">
-                          {msg.pending && !msg.text && !msg.scenario ? (
+                          {msg.scenarioLoading ? (
+                            <ScenarioCardSkeleton
+                              speechAct={msg.scenario?.speechAct || speechAct || 'request'}
+                              scenarioNumber={isAssessmentMode && effectiveAssessmentSession
+                                ? (getCompletedSlotCount(effectiveAssessmentSession) + 1)
+                                : undefined}
+                              totalScenarios={isAssessmentMode ? 15 : undefined}
+                            />
+                          ) : msg.pending && !msg.text && !msg.scenario ? (
                             <div className="chatgpt-typing-dots">
                               <span />
                               <span />

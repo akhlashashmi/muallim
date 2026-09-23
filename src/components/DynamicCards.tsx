@@ -572,3 +572,66 @@ export const EvaluationCard: React.FC<{
     </div>
   );
 };
+
+/* ── Scenario Card Skeleton (Shimmer placeholder while AI generates) ── */
+
+export const ScenarioCardSkeleton: React.FC<{
+  speechAct?: SpeechAct;
+  scenarioNumber?: number;
+  totalScenarios?: number;
+}> = ({ speechAct = 'request', scenarioNumber, totalScenarios }) => {
+  const meta = ACT_META[speechAct];
+  const actCls = meta.cls;
+
+  return (
+    <div className={`dyn-card scenario-card scenario-card--skeleton ${actCls}`}>
+      {/* Badges shimmer row */}
+      <div className="scenario-card-top">
+        <div className="scenario-card-badges">
+          <span
+            className="dyn-badge dyn-badge--act"
+            style={{ background: meta.soft, color: meta.accent, borderColor: meta.border }}
+          >
+            <Bookmark size={11} />
+            <span>{meta.label}</span>
+          </span>
+          <span className="dyn-badge dyn-badge--mode">
+            {scenarioNumber && totalScenarios
+              ? `Scenario ${scenarioNumber} of ${totalScenarios}`
+              : 'Practice Scenario'}
+          </span>
+        </div>
+      </div>
+
+      {/* Title shimmer */}
+      <div className="skeleton-row skeleton-title" />
+
+      {/* Meta chips shimmer */}
+      <div className="scenario-meta-row">
+        <div className="skeleton-chip" />
+        <div className="skeleton-chip skeleton-chip--md" />
+        <div className="skeleton-chip skeleton-chip--sm" />
+      </div>
+
+      {/* Description shimmer block */}
+      <div className="scenario-narrative-card scenario-narrative-card--skeleton">
+        <div className="skeleton-row skeleton-line skeleton-line--full" />
+        <div className="skeleton-row skeleton-line skeleton-line--90" />
+        <div className="skeleton-row skeleton-line skeleton-line--75" />
+        <div className="skeleton-row skeleton-line skeleton-line--60" />
+      </div>
+
+      {/* Prompt shimmer */}
+      <div className="scenario-prompt-inline scenario-prompt-inline--skeleton">
+        <span className="scenario-prompt-glyph">💬</span>
+        <div className="skeleton-row skeleton-line skeleton-line--80" />
+      </div>
+
+      {/* Generating label */}
+      <div className="skeleton-generating-label">
+        <Sparkles size={13} className="skeleton-sparkle-icon" />
+        <span>Generating scenario…</span>
+      </div>
+    </div>
+  );
+};
