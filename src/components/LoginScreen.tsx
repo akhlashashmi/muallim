@@ -197,11 +197,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                 {isLoading ? <Loader2 size={15} className="spin" /> : <ArrowRight size={15} />}
               </button>
             </form>
-
-            <div className="login-footer-strip">
-              <div className="login-footer-dot" />
-              <span>College Cohort • Spoken &amp; Written Practice • Dr. Sarah &amp; Dr. David</span>
-            </div>
           </div>
         </div>
       </div>
