@@ -529,22 +529,21 @@ export function getAssessmentScenarioPool(
  * All at the specified difficulty level.
  */
 export function buildSessionScenarioSlots(
-  difficulty: DifficultyLevel
+  _difficulty: DifficultyLevel
 ): AssessmentScenarioSlot[] {
   const slots: AssessmentScenarioSlot[] = [];
   let slotIndex = 0;
 
   for (const act of ASSESSMENT_ACT_ORDER) {
-    const pool = getAssessmentScenarioPool(act, difficulty);
-    for (const scenario of pool) {
+    for (let i = 0; i < SCENARIOS_PER_ACT; i++) {
       slots.push({
         slotIndex,
         speechAct: act,
-        scenarioId: scenario.id,
-        scenarioTitle: scenario.title,
-        scenarioDescription: scenario.description,
-        scenarioContext: scenario.context,
-        scenarioPromptQuestion: scenario.promptQuestion,
+        scenarioId: `slot-${act}-${slotIndex}`,
+        scenarioTitle: '',
+        scenarioDescription: '',
+        scenarioContext: '',
+        scenarioPromptQuestion: '',
         status: slotIndex === 0 ? 'active' : 'pending',
       });
       slotIndex++;

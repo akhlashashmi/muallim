@@ -6861,5 +6861,47 @@ input:checked + .toggle-slider:before {
   margin: 0;
 }
 
+/* ── Floating Scroll to Bottom Button ── */
+.floating-scroll-bottom-btn {
+  position: absolute;
+  right: 28px;
+  bottom: 88px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+  cursor: pointer;
+  z-index: 40;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  backdrop-filter: blur(8px);
+}
+
+.floating-scroll-bottom-btn:hover {
+  transform: translateY(-2px);
+  color: #059669;
+  border-color: #059669;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  background: #f8fafc;
+}
+
+.floating-scroll-bottom-btn:active {
+  transform: scale(0.92);
+}
+
+@media (max-width: 768px) {
+  .floating-scroll-bottom-btn {
+    right: 16px;
+    bottom: 80px;
+    width: 34px;
+    height: 34px;
+  }
+}
+
 
 

@@ -15,6 +15,7 @@ import {
   ArrowRight,
   Play,
   AlertCircle,
+  ChevronDown,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import type {
@@ -153,6 +154,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const prevModeRef = useRef(mode);
   const prevMessagesLengthRef = useRef(messages.length);
 
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+
   // Helper to read saved scroll position
   const getSavedScrollTop = useCallback((targetMode: 'learning' | 'assessment'): number => {
     if (modeScrollMemory[targetMode] > 0) {
@@ -183,11 +186,15 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     }
   }, []);
 
-  // 1. Save scroll position continuously on user scroll
+  // 1. Save scroll position continuously on user scroll & track distance from bottom
   const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
     if (!isRestoringScrollRef.current) {
       saveCurrentScrollTop(mode);
     }
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distFromBottom > 140);
   }, [mode, saveCurrentScrollTop]);
 
   // 2. Save scroll position on unmount (e.g. when navigating to Settings or Admin)
@@ -226,7 +233,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     });
   }, [mode, getSavedScrollTop, saveCurrentScrollTop, messages.length]);
 
-  // 4. Handle incoming messages or user submissions
+  // 4. Handle incoming messages or user submissions: always scroll to latest message
   useEffect(() => {
     const container = scrollRef.current;
     if (!container) return;
@@ -244,16 +251,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     prevMessagesLengthRef.current = messages.length;
 
     if (isNewMessageAdded) {
-      const isNearBottom =
-        container.scrollHeight - container.scrollTop - container.clientHeight < 160;
-      if (isNearBottom) {
-        container.scrollTo({
-          top: container.scrollHeight,
-          behavior: 'smooth',
-        });
-      }
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: 'smooth',
+      });
     }
   }, [messages.length, isSending]);
+
+  const handleScrollToBottom = useCallback(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({
+        top: scrollRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  }, []);
 
   // 5. Smooth scroll to specific assessment scenario slot when dot is clicked
   const handleScrollToSlot = useCallback((slotIndex: number) => {
@@ -829,6 +841,18 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
         )}
       </footer>
+      {/* Floating Scroll to Bottom Button */}
+      {showScrollBottom && messages.length > 0 && (
+        <button
+          type="button"
+          className="floating-scroll-bottom-btn"
+          onClick={handleScrollToBottom}
+          title="Scroll to latest message"
+          aria-label="Scroll to latest message"
+        >
+          <ChevronDown size={18} />
+        </button>
+      )}
     </section>
   );
 };

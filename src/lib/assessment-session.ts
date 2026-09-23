@@ -379,8 +379,8 @@ export function reconstructMessagesFromAssessmentSession(
 
   for (let i = 0; i < session.slots.length; i++) {
     const slot = session.slots[i];
-    if (slot.status === 'pending') {
-      // Future slots not yet reached
+    if (slot.status === 'pending' || (!slot.scenarioTitle && slot.status !== 'completed')) {
+      // Future slots not yet reached or active slot not yet generated
       break;
     }
 

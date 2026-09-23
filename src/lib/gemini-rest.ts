@@ -17,6 +17,7 @@ import {
   getScenarioResponseSchema,
   PROMPT_VERSION,
 } from './instructions';
+import { parseScenarioResponse } from './evaluator';
 
 export const GEMINI_API_KEY_STORAGE = 'gemini_api_key_v1';
 export const GEMINI_CHAT_MODEL_STORAGE = 'gemini_chat_model_v1';
@@ -176,7 +177,7 @@ async function generateStructured({
 
 /* ── Public API ── */
 
-export async function generateScenario(params: {
+export interface GenerateScenarioParams {
   apiKey: string;
   teacherGender: TeacherGender;
   gradeLevel?: GradeLevel;
@@ -187,7 +188,9 @@ export async function generateScenario(params: {
   teachingLanguage?: 'english' | 'urdu';
   studentName?: string;
   domainHint?: string;
-}): Promise<string> {
+}
+
+export async function generateScenario(params: GenerateScenarioParams): Promise<string> {
   const apiKey = params.apiKey.trim();
   if (!apiKey) throw new Error('API key not configured.');
 
@@ -215,6 +218,55 @@ export async function generateScenario(params: {
     responseSchema: getScenarioResponseSchema(lang),
     temperature: 0.9,
   });
+}
+
+/**
+ * Production-grade scenario generator with automatic retry, exponential backoff,
+ * and JSON schema validation. Guarantees fresh AI generation for the selected tier.
+ */
+export async function generateScenarioWithRetry(
+  params: GenerateScenarioParams,
+  maxAttempts = 3
+): Promise<ScenarioPayload> {
+  const apiKey = params.apiKey.trim();
+  if (!apiKey) {
+    throw new Error('Please add your Gemini API Key in Settings to generate scenarios.');
+  }
+
+  const difficulty = params.difficulty || 'intermediate';
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const raw = await generateScenario(params);
+      const parsed = parseScenarioResponse(raw, params.speechAct, difficulty);
+
+      // Validate required scenario fields
+      if (
+        parsed &&
+        parsed.scenario &&
+        parsed.scenario.title &&
+        parsed.scenario.title.trim() !== 'Practice scenario' &&
+        parsed.scenario.description &&
+        parsed.scenario.description.trim() !== 'A scenario is being prepared.' &&
+        parsed.scenario.promptQuestion?.trim()
+      ) {
+        return parsed;
+      }
+      throw new Error('AI scenario incomplete: missing essential title or description.');
+    } catch (err) {
+      lastError = err;
+      console.warn(`[generateScenarioWithRetry] Attempt ${attempt + 1}/${maxAttempts} failed:`, err);
+      if (attempt < maxAttempts - 1) {
+        const delay = Math.min(3000, 800 * Math.pow(2, attempt)) + Math.random() * 250;
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Failed to generate scenario from AI after retries.');
 }
 
 export async function evaluateResponse(params: {

@@ -19,6 +19,7 @@ import {
   resolveChatModel,
   saveChatModel,
   generateScenario,
+  generateScenarioWithRetry,
   evaluateResponse,
   evaluateOrCoachResponse,
   getPromptVersion,
@@ -516,7 +517,7 @@ export default function App() {
     }
 
     try {
-      const raw = await generateScenario({
+      const payload = await generateScenarioWithRetry({
         apiKey: settings.apiKey,
         teacherGender: settings.teacherGender,
         gradeLevel: 'college',
@@ -527,8 +528,6 @@ export default function App() {
         teachingLanguage: settings.teachingLanguage,
         studentName: studentProfile.name,
       });
-
-      const payload = parseScenarioResponse(raw, act, studentProfile.difficultyLevel);
 
       const firstName = studentProfile.name.split(' ')[0] || 'there';
       const initialAsstMsg: ChatMessage = {
@@ -881,6 +880,178 @@ export default function App() {
   };
 
   /**
+   * Helper to persist an assessment session's conversation to history & cloud.
+   */
+  const syncAssessmentHistorySession = useCallback(
+    (session: AssessmentSession, speechAct: SpeechAct, messages: ChatMessage[]) => {
+      const todayDate = new Date().toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric',
+      });
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const historySession: HistorySession = {
+        id: session.id,
+        speechAct,
+        mode: 'assessment',
+        scenarioTitle: `Assessment Session #${session.sessionNumber}`,
+        date: todayDate,
+        timestamp: nowTime,
+        difficultyLevel: studentProfile.difficultyLevel,
+        messages,
+        studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
+        sessionNumber: session.sessionNumber,
+        assessmentSessionId: session.id,
+      };
+      const updated = addSessionToHistory(historySession);
+      setHistorySessions(updated);
+      void syncConversationToCloud(historySession, studentProfile);
+    },
+    [studentProfile]
+  );
+
+  /**
+   * Loads or dynamically generates the scenario for the specified assessment slot with AI retries,
+   * then presents it in the chat messages.
+   */
+  const loadAndPresentAssessmentSlot = useCallback(
+    async (
+      session: AssessmentSession,
+      slotIdx: number,
+      baseMessages: ChatMessage[]
+    ): Promise<void> => {
+      const slot = session.slots[slotIdx];
+      if (!slot) return;
+
+      // If already generated (e.g. resumed or pre-generated), present immediately
+      if (slot.scenarioTitle && slot.scenarioTitle.trim().length > 0) {
+        const messagesWithSlot = presentAssessmentSlot(session, slotIdx, baseMessages);
+        setSessionsByMode((prev) => {
+          const next = {
+            ...prev,
+            assessment: {
+              ...prev.assessment,
+              messages: messagesWithSlot,
+              selectedSpeechAct: slot.speechAct,
+              activeSessionId: session.id,
+              attemptNumber: 1,
+            },
+          };
+          try {
+            localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+          } catch { /* ignore */ }
+          return next;
+        });
+        syncAssessmentHistorySession(session, slot.speechAct, messagesWithSlot);
+        return;
+      }
+
+      // Dynamic generation via AI with retry mechanism
+      const progress = getSessionProgress(session);
+      const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
+      const loadingMsgId = `slot-loading-${slot.speechAct}-${slotIdx}-${Date.now()}`;
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      const loadingMsg: ChatMessage = {
+        id: loadingMsgId,
+        role: 'assistant',
+        text: `Preparing **Scenario ${progress.completed + 1} of ${progress.total}** — ${actLabel} (${progress.currentScenarioInAct}/5)...`,
+        timestamp: nowTime,
+      };
+
+      setSessionsByMode((prev) => ({
+        ...prev,
+        assessment: {
+          ...prev.assessment,
+          messages: [...baseMessages, loadingMsg],
+          selectedSpeechAct: slot.speechAct,
+          activeSessionId: session.id,
+          attemptNumber: 1,
+        },
+      }));
+
+      try {
+        const generated = await generateScenarioWithRetry({
+          apiKey: settings.apiKey,
+          teacherGender: settings.teacherGender,
+          gradeLevel: 'college',
+          chatModel: settings.chatModel,
+          speechAct: slot.speechAct,
+          mode: 'assessment',
+          difficulty: session.difficultyLevel || studentProfile.difficultyLevel || 'intermediate',
+          teachingLanguage: settings.teachingLanguage,
+          studentName: studentProfile.name,
+        });
+
+        const updatedSlots = [...session.slots];
+        updatedSlots[slotIdx] = {
+          ...slot,
+          scenarioId: slot.scenarioId || `slot-${slot.speechAct}-${slotIdx}`,
+          scenarioTitle: generated.scenario.title,
+          scenarioDescription: generated.scenario.description,
+          scenarioContext: generated.scenario.context,
+          scenarioPromptQuestion: generated.scenario.promptQuestion,
+        };
+
+        const updatedSession: AssessmentSession = {
+          ...session,
+          slots: updatedSlots,
+        };
+
+        setActiveAssessmentSession(updatedSession);
+        saveAssessmentSession(updatedSession);
+        void syncAssessmentSessionToCloud(updatedSession, studentProfile);
+
+        const finalMessages = presentAssessmentSlot(updatedSession, slotIdx, baseMessages);
+
+        setSessionsByMode((prev) => {
+          const next = {
+            ...prev,
+            assessment: {
+              ...prev.assessment,
+              messages: finalMessages,
+              selectedSpeechAct: slot.speechAct,
+              activeSessionId: session.id,
+              attemptNumber: 1,
+            },
+          };
+          try {
+            localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+          } catch { /* ignore */ }
+          return next;
+        });
+
+        syncAssessmentHistorySession(updatedSession, slot.speechAct, finalMessages);
+      } catch (err) {
+        console.error('[Assessment] Failed to generate scenario with retry:', err);
+        const failMsg: ChatMessage = {
+          id: `slot-fail-${slotIdx}-${Date.now()}`,
+          role: 'assistant',
+          text: `Unable to generate scenario for **${actLabel}** right now due to a network or AI service error. Please check your connection and API key.`,
+          failed: true,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        };
+        setSessionsByMode((prev) => ({
+          ...prev,
+          assessment: {
+            ...prev.assessment,
+            messages: [...baseMessages, failMsg],
+            selectedSpeechAct: slot.speechAct,
+            activeSessionId: session.id,
+            attemptNumber: 1,
+          },
+        }));
+      }
+    },
+    [
+      settings.apiKey,
+      settings.teacherGender,
+      settings.chatModel,
+      settings.teachingLanguage,
+      studentProfile,
+      syncAssessmentHistorySession,
+    ]
+  );
+
+  /**
    * Creates a new structured assessment session (15 scenarios)
    * and presents the first scenario in the chat.
    */
@@ -903,40 +1074,8 @@ export default function App() {
     const sessionId = session.id;
     navigateTo(getChatPath('assessment', sessionId), true);
 
-    // Present the first scenario
-    const initialMessages = presentAssessmentSlot(session, 0, []);
-
-    setSessionsByMode((prev) => ({
-      ...prev,
-      assessment: {
-        messages: initialMessages,
-        selectedSpeechAct: session.slots[0]?.speechAct || 'request',
-        activeSessionId: sessionId,
-        attemptNumber: 1,
-      },
-    }));
-
-    // Save to history immediately
-    const todayDate = new Date().toLocaleDateString('en-US', {
-      month: 'short', day: 'numeric', year: 'numeric',
-    });
-    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const initialSession: HistorySession = {
-      id: sessionId,
-      speechAct: session.slots[0]?.speechAct || 'request',
-      mode: 'assessment',
-      scenarioTitle: `Assessment Session #${session.sessionNumber}`,
-      date: todayDate,
-      timestamp: nowTime,
-      difficultyLevel: studentProfile.difficultyLevel,
-      messages: initialMessages,
-      studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
-      sessionNumber: session.sessionNumber,
-      assessmentSessionId: session.id,
-    };
-    const updated = addSessionToHistory(initialSession);
-    setHistorySessions(updated);
-    void syncConversationToCloud(initialSession, studentProfile);
+    // Present or generate the first scenario dynamically
+    void loadAndPresentAssessmentSlot(session, 0, []);
   };
 
   /**
@@ -987,47 +1126,12 @@ export default function App() {
     // Sync current session state to Cloudflare D1
     void syncAssessmentSessionToCloud(sessionWithActiveSlot, studentProfile);
 
-    // Update the speech act in the mode session
-    setSessionsByMode((prev) => {
-      const current = prev.assessment;
-      const newMessages = presentAssessmentSlot(sessionWithActiveSlot, nextSlotIdx, current.messages);
-
-      const next = {
-        ...prev,
-        assessment: {
-          ...current,
-          selectedSpeechAct: nextSlot.speechAct,
-          messages: newMessages,
-        },
-      };
-
-      // Also save to history
-      const todayDate = new Date().toLocaleDateString('en-US', {
-        month: 'short', day: 'numeric', year: 'numeric',
-      });
-      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const historySession: HistorySession = {
-        id: current.activeSessionId || sessionWithActiveSlot.id || crypto.randomUUID(),
-        speechAct: nextSlot.speechAct,
-        mode: 'assessment',
-        scenarioTitle: `Assessment Session #${sessionWithActiveSlot.sessionNumber}`,
-        date: todayDate,
-        timestamp: nowTime,
-        difficultyLevel: studentProfile.difficultyLevel,
-        messages: newMessages,
-        studentId: studentProfile.email || studentProfile.studentId || studentProfile.name,
-        sessionNumber: sessionWithActiveSlot.sessionNumber,
-        assessmentSessionId: sessionWithActiveSlot.id,
-      };
-      const updatedHistory = addSessionToHistory(historySession);
-      setHistorySessions(updatedHistory);
-      void syncConversationToCloud(historySession, studentProfile);
-
-      try {
-        localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
-      } catch { /* ignore */ }
-      return next;
-    });
+    // Load or generate next slot dynamically
+    void loadAndPresentAssessmentSlot(
+      sessionWithActiveSlot,
+      nextSlotIdx,
+      sessionsByMode.assessment.messages
+    );
 
     // Reset slot start time
     assessmentSlotStartRef.current = Date.now();
@@ -1060,7 +1164,16 @@ export default function App() {
       } catch { /* ignore */ }
       return next;
     });
-  }, [activeAssessmentSession, studentProfile.name]);
+
+    // If current slot scenario title is missing, generate it dynamically!
+    if (currentSlot && (!currentSlot.scenarioTitle || currentSlot.scenarioTitle.trim() === '')) {
+      void loadAndPresentAssessmentSlot(
+        activeAssessmentSession,
+        currentSlot.slotIndex,
+        restoredMessages
+      );
+    }
+  }, [activeAssessmentSession, studentProfile.name, loadAndPresentAssessmentSlot]);
 
   // Auto-restore in-progress assessment session if switching to assessment mode with an empty chat
   useEffect(() => {
