@@ -25,10 +25,12 @@ import {
   getPromptVersion,
 } from './lib/gemini-rest';
 import { resolveLiveModel, saveLiveModel } from './lib/gemini-live-client';
+import { setTelemetryContext } from './lib/telemetry';
 import {
   getSavedStudentProfile,
   studentLogout,
   updateStudentDifficulty,
+  hashEmailSync,
 } from './lib/student-identity';
 import {
   getSavedChatHistory,
@@ -343,6 +345,17 @@ export default function App() {
     }
   );
   const assessmentSlotStartRef = useRef<number>(0); // timestamp when current slot was shown
+
+  // Synchronize telemetry metadata with Cloudflare Analytics Engine (0 D1 writes)
+  useEffect(() => {
+    setTelemetryContext({
+      userEmail: studentProfile?.email,
+      participantHash: studentProfile?.email ? hashEmailSync(studentProfile.email) : undefined,
+      speechAct: sessionsByMode[activeMode]?.selectedSpeechAct || undefined,
+      mode: activeMode,
+      sessionId: activeAssessmentSession?.id || sessionsByMode[activeMode]?.activeSessionId || undefined,
+    });
+  }, [studentProfile?.email, activeMode, sessionsByMode, activeAssessmentSession?.id]);
 
   /**
    * Pre-fetch cache: stores AI-generated scenario data keyed by slotIndex.

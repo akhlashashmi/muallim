@@ -443,11 +443,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         )}
 
         <div
-          className={`chatgpt-conversation-container ${
-            hasActiveAssessmentSession && effectiveAssessmentSession && messages.length > 0
-              ? 'chatgpt-conversation-container--has-progress'
-              : ''
-          }`}
+          className={`chatgpt-conversation-container ${hasActiveAssessmentSession && effectiveAssessmentSession && messages.length > 0
+            ? 'chatgpt-conversation-container--has-progress'
+            : ''
+            }`}
         >
 
           {messages.length === 0 ? (
@@ -461,55 +460,33 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     ? 'Structured Assessment Session'
                     : 'What would you like to practice today?'}
                 </h1>
-                <p className="chatgpt-empty-desc">
-                  {isAssessmentMode
-                    ? 'Complete 15 scenarios (5 Request, 5 Refusal, 5 Apology) in one session. Your responses will be evaluated and your progress tracked across sessions.'
-                    : 'Explore contextual nuances of politeness, formality, and directness in Pakistani college scenarios.'}
-                </p>
               </div>
 
               {isAssessmentMode ? (
-                /* ── Assessment Mode: Card Grid + Start Action ── */
+                /* ── Assessment Mode: Card Grid + Informational Note ── */
                 <>
                   <div className="chatgpt-prompt-cards-grid">
-                    {[
-                      {
-                        label: 'Request',
-                        count: 5,
-                        desc: 'Practice polite requests for extensions, assistance, and favors in academic settings',
-                        accent: '#059669',
-                        soft: '#ecfdf5',
-                        icon: '📋',
-                      },
-                      {
-                        label: 'Refusal',
-                        count: 5,
-                        desc: 'Tactfully decline invitations, unmanageable tasks, and extra obligations',
-                        accent: '#d97706',
-                        soft: '#fffbeb',
-                        icon: '🛡️',
-                      },
-                      {
-                        label: 'Apology',
-                        count: 5,
-                        desc: 'Offer sincere, culturally appropriate apologies for delays, mistakes, and oversights',
-                        accent: '#e11d48',
-                        soft: '#fff1f2',
-                        icon: '🤝',
-                      },
-                    ].map((item) => (
-                      <div key={item.label} className="chatgpt-prompt-card assessment-act-card">
-                        <div className="prompt-card-icon" style={{ background: item.soft, color: item.accent }}>
-                          <span style={{ fontSize: 15 }}>{item.icon}</span>
+                    {SPEECH_ACT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.act}
+                        type="button"
+                        className="chatgpt-prompt-card"
+                        onClick={
+                          hasActiveAssessmentSession && !assessmentSessionComplete
+                            ? onResumeAssessmentSession
+                            : onStartAssessmentSession
+                        }
+                        title={`Start assessment with ${opt.label}`}
+                      >
+                        <div className="prompt-card-icon" style={{ background: opt.soft, color: opt.accent }}>
+                          {opt.icon}
                         </div>
                         <div className="prompt-card-text">
-                          <span className="prompt-card-label">{item.label}</span>
-                          <p className="prompt-card-hint">{item.desc}</p>
+                          <span className="prompt-card-label">{opt.label}</span>
+                          <p className="prompt-card-hint">{opt.promptExample}</p>
                         </div>
-                        <span className="assessment-act-card-count" style={{ color: item.accent, background: item.soft }}>
-                          {item.count} scenarios
-                        </span>
-                      </div>
+                        <span className="prompt-card-arrow">→</span>
+                      </button>
                     ))}
                   </div>
 
@@ -517,43 +494,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     <p className="assessment-start-note">
                       Complete all 15 scenarios in one session. Respond in {teachingLanguage === 'urdu' ? 'Urdu' : 'English'}, receive AI feedback, and track progress.
                     </p>
-                    {hasActiveAssessmentSession && !assessmentSessionComplete ? (
-                      <div className="assessment-start-btns-row">
-                        {onResumeAssessmentSession && (
-                          <button
-                            type="button"
-                            className="assessment-start-btn"
-                            onClick={onResumeAssessmentSession}
-                          >
-                            <Play size={18} />
-                            Resume Scenario {(assessmentProgress?.completed || 0) + 1} of 15
-                          </button>
-                        )}
-                        {onStartAssessmentSession && (
-                          <button
-                            type="button"
-                            className="assessment-start-btn assessment-start-btn--secondary"
-                            onClick={onStartAssessmentSession}
-                          >
-                            Start Over
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      onStartAssessmentSession && (
-                        <button
-                          type="button"
-                          className="assessment-start-btn"
-                          onClick={onStartAssessmentSession}
-                        >
-                          <Play size={18} />
-                          Start Assessment Session
-                        </button>
-                      )
-                    )}
                   </div>
                 </>
-
               ) : (
                 /* ── Learning Mode: Speech Act Cards ── */
                 <div className="chatgpt-prompt-cards-grid">
@@ -598,184 +540,184 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                       id={scenarioSlotId}
                       className={`chatgpt-message-row ${isUser ? 'chatgpt-row--user' : 'chatgpt-row--assistant'} ${scenarioSlotId ? 'chatgpt-row--scenario' : ''}`}
                     >
-                    {isUser ? (
-                      <div className="chatgpt-user-column">
-                        <div className="chat-message-meta-row chat-message-meta-row--user">
-                          <span className="chat-message-sender-name">{senderName}</span>
-                          {msg.timestamp && <span className="chat-message-timestamp">{msg.timestamp}</span>}
+                      {isUser ? (
+                        <div className="chatgpt-user-column">
+                          <div className="chat-message-meta-row chat-message-meta-row--user">
+                            <span className="chat-message-sender-name">{senderName}</span>
+                            {msg.timestamp && <span className="chat-message-timestamp">{msg.timestamp}</span>}
+                          </div>
+                          <div className="chatgpt-user-bubble">
+                            <p className="user-text-content">{msg.text}</p>
+                          </div>
                         </div>
-                        <div className="chatgpt-user-bubble">
-                          <p className="user-text-content">{msg.text}</p>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="chatgpt-assistant-block">
-                        <div className="chat-message-meta-row">
-                          <span className="chat-message-sender-name">{senderName}</span>
-                          {msg.timestamp && <span className="chat-message-timestamp">{msg.timestamp}</span>}
-                        </div>
+                      ) : (
+                        <div className="chatgpt-assistant-block">
+                          <div className="chat-message-meta-row">
+                            <span className="chat-message-sender-name">{senderName}</span>
+                            {msg.timestamp && <span className="chat-message-timestamp">{msg.timestamp}</span>}
+                          </div>
 
-                        <div className="assistant-content-column">
-                          {msg.scenarioLoading ? (
-                            <ScenarioCardSkeleton
-                              speechAct={msg.scenario?.speechAct || speechAct || 'request'}
-                              scenarioNumber={isAssessmentMode && effectiveAssessmentSession
-                                ? (getCompletedSlotCount(effectiveAssessmentSession) + 1)
-                                : undefined}
-                              totalScenarios={isAssessmentMode ? 15 : undefined}
-                            />
-                          ) : msg.pending && !msg.text && !msg.scenario ? (
-                            <div className="chatgpt-typing-dots">
-                              <span />
-                              <span />
-                              <span />
-                            </div>
-                          ) : (
-                            <>
-                              {msg.text && (
-                                <div className={`markdown-body ${msg.failed ? 'text-danger' : ''}`}>
-                                  <ReactMarkdown
-                                    components={{
-                                      h1: ({ children }) => <h1 className="md-heading md-heading-1">{children}</h1>,
-                                      h2: ({ children }) => <h2 className="md-heading md-heading-2">{children}</h2>,
-                                      h3: ({ children }) => (
-                                        <h3 className="md-heading md-heading-3">
-                                          <span className="md-heading-accent" />
-                                          {children}
-                                        </h3>
-                                      ),
-                                      h4: ({ children }) => <h4 className="md-heading md-heading-4">{children}</h4>,
-                                      p: ({ children }) => <p className="md-paragraph">{children}</p>,
-                                      ol: ({ children }) => <ol className="md-ordered-list">{children}</ol>,
-                                      ul: ({ children }) => <ul className="md-unordered-list">{children}</ul>,
-                                      li: ({ children }) => <li className="md-list-item">{children}</li>,
-                                      blockquote: ({ children }) => (
-                                        <blockquote className="md-blockquote">
-                                          <span className="md-quote-glyph">“</span>
-                                          <div className="md-quote-content">{children}</div>
-                                        </blockquote>
-                                      ),
-                                      strong: ({ children }) => <strong className="md-strong">{children}</strong>,
-                                      em: ({ children }) => <em className="md-em">{children}</em>,
-                                      code: ({ children }) => <code className="md-inline-code">{children}</code>,
-                                    }}
-                                  >
-                                    {formatMarkdownResponse(msg.text)}
-                                  </ReactMarkdown>
-                                </div>
-                              )}
-
-                              {/* Structured scenario with integrated tutor guidance */}
-                              {msg.scenario?.scenario &&
-                                (Boolean(msg.scenario.scenario.description?.trim()) ||
-                                  (Boolean(msg.scenario.scenario.title?.trim()) &&
-                                    msg.scenario.scenario.title.trim().toLowerCase() !== 'scenario')) && (
-                                <ScenarioCard
-                                  payload={msg.scenario}
-                                  onInsertPhrase={handleInsertPhrase}
-                                  onSelectPrompt={() => textareaRef.current?.focus()}
-                                />
-                              )}
-
-                              {/* Standalone teaching content only if no scenario card exists */}
-                              {!msg.scenario?.scenario &&
-                                (msg.scenario?.keyConsiderations?.length ||
-                                  msg.scenario?.usefulPhrases?.length) ? (
-                                <TeachingBlock
-                                  intro={msg.scenario.teachingIntro}
-                                  considerations={msg.scenario.keyConsiderations}
-                                  usefulPhrases={msg.scenario.usefulPhrases}
-                                  speechAct={msg.scenario.speechAct}
-                                  onInsertPhrase={handleInsertPhrase}
-                                />
-                              ) : null}
-
-                              {/* Error state with zero-loss Retry button */}
-                              {msg.failed && onRetryMessage && (
-                                <div className="chatgpt-error-retry-card">
-                                  <div className="error-retry-info">
-                                    <AlertCircle size={16} />
-                                    <span>
-                                      {msg.errorType === 'scenario_generation' ||
-                                      msg.text?.toLowerCase().includes('generate scenario')
-                                        ? 'Scenario generation could not be completed.'
-                                        : 'Evaluation could not be completed. Your answer was safely preserved.'}
-                                    </span>
-                                  </div>
-                                  <div className="error-retry-actions">
-                                    <button
-                                      type="button"
-                                      className="error-retry-btn"
-                                      onClick={() => onRetryMessage(msg.id)}
-                                      disabled={isSending}
-                                      title={
-                                        msg.errorType === 'scenario_generation' ||
-                                        msg.text?.toLowerCase().includes('generate scenario')
-                                          ? 'Click to retry scenario generation'
-                                          : 'Click to re-attempt evaluation without losing your response'
-                                      }
+                          <div className="assistant-content-column">
+                            {msg.scenarioLoading ? (
+                              <ScenarioCardSkeleton
+                                speechAct={msg.scenario?.speechAct || speechAct || 'request'}
+                                scenarioNumber={isAssessmentMode && effectiveAssessmentSession
+                                  ? (getCompletedSlotCount(effectiveAssessmentSession) + 1)
+                                  : undefined}
+                                totalScenarios={isAssessmentMode ? 15 : undefined}
+                              />
+                            ) : msg.pending && !msg.text && !msg.scenario ? (
+                              <div className="chatgpt-typing-dots">
+                                <span />
+                                <span />
+                                <span />
+                              </div>
+                            ) : (
+                              <>
+                                {msg.text && (
+                                  <div className={`markdown-body ${msg.failed ? 'text-danger' : ''}`}>
+                                    <ReactMarkdown
+                                      components={{
+                                        h1: ({ children }) => <h1 className="md-heading md-heading-1">{children}</h1>,
+                                        h2: ({ children }) => <h2 className="md-heading md-heading-2">{children}</h2>,
+                                        h3: ({ children }) => (
+                                          <h3 className="md-heading md-heading-3">
+                                            <span className="md-heading-accent" />
+                                            {children}
+                                          </h3>
+                                        ),
+                                        h4: ({ children }) => <h4 className="md-heading md-heading-4">{children}</h4>,
+                                        p: ({ children }) => <p className="md-paragraph">{children}</p>,
+                                        ol: ({ children }) => <ol className="md-ordered-list">{children}</ol>,
+                                        ul: ({ children }) => <ul className="md-unordered-list">{children}</ul>,
+                                        li: ({ children }) => <li className="md-list-item">{children}</li>,
+                                        blockquote: ({ children }) => (
+                                          <blockquote className="md-blockquote">
+                                            <span className="md-quote-glyph">“</span>
+                                            <div className="md-quote-content">{children}</div>
+                                          </blockquote>
+                                        ),
+                                        strong: ({ children }) => <strong className="md-strong">{children}</strong>,
+                                        em: ({ children }) => <em className="md-em">{children}</em>,
+                                        code: ({ children }) => <code className="md-inline-code">{children}</code>,
+                                      }}
                                     >
-                                      <RotateCcw size={13} />
+                                      {formatMarkdownResponse(msg.text)}
+                                    </ReactMarkdown>
+                                  </div>
+                                )}
+
+                                {/* Structured scenario with integrated tutor guidance */}
+                                {msg.scenario?.scenario &&
+                                  (Boolean(msg.scenario.scenario.description?.trim()) ||
+                                    (Boolean(msg.scenario.scenario.title?.trim()) &&
+                                      msg.scenario.scenario.title.trim().toLowerCase() !== 'scenario')) && (
+                                    <ScenarioCard
+                                      payload={msg.scenario}
+                                      onInsertPhrase={handleInsertPhrase}
+                                      onSelectPrompt={() => textareaRef.current?.focus()}
+                                    />
+                                  )}
+
+                                {/* Standalone teaching content only if no scenario card exists */}
+                                {!msg.scenario?.scenario &&
+                                  (msg.scenario?.keyConsiderations?.length ||
+                                    msg.scenario?.usefulPhrases?.length) ? (
+                                  <TeachingBlock
+                                    intro={msg.scenario.teachingIntro}
+                                    considerations={msg.scenario.keyConsiderations}
+                                    usefulPhrases={msg.scenario.usefulPhrases}
+                                    speechAct={msg.scenario.speechAct}
+                                    onInsertPhrase={handleInsertPhrase}
+                                  />
+                                ) : null}
+
+                                {/* Error state with zero-loss Retry button */}
+                                {msg.failed && onRetryMessage && (
+                                  <div className="chatgpt-error-retry-card">
+                                    <div className="error-retry-info">
+                                      <AlertCircle size={16} />
                                       <span>
                                         {msg.errorType === 'scenario_generation' ||
-                                        msg.text?.toLowerCase().includes('generate scenario')
-                                          ? 'Retry Generation'
-                                          : 'Retry Evaluation'}
+                                          msg.text?.toLowerCase().includes('generate scenario')
+                                          ? 'Scenario generation could not be completed.'
+                                          : 'Evaluation could not be completed. Your answer was safely preserved.'}
                                       </span>
-                                    </button>
+                                    </div>
+                                    <div className="error-retry-actions">
+                                      <button
+                                        type="button"
+                                        className="error-retry-btn"
+                                        onClick={() => onRetryMessage(msg.id)}
+                                        disabled={isSending}
+                                        title={
+                                          msg.errorType === 'scenario_generation' ||
+                                            msg.text?.toLowerCase().includes('generate scenario')
+                                            ? 'Click to retry scenario generation'
+                                            : 'Click to re-attempt evaluation without losing your response'
+                                        }
+                                      >
+                                        <RotateCcw size={13} />
+                                        <span>
+                                          {msg.errorType === 'scenario_generation' ||
+                                            msg.text?.toLowerCase().includes('generate scenario')
+                                            ? 'Retry Generation'
+                                            : 'Retry Evaluation'}
+                                        </span>
+                                      </button>
 
-                                    {(msg.errorType === 'scenario_generation' ||
-                                      msg.text?.toLowerCase().includes('generate scenario')) &&
-                                      onFallbackScenario && (
-                                        <button
-                                          type="button"
-                                          className="error-fallback-btn"
-                                          onClick={() => onFallbackScenario(msg.id)}
-                                          title="Use pre-built Pakistani college curriculum scenario"
-                                        >
-                                          <span>Use Standard Scenario</span>
-                                        </button>
-                                      )}
+                                      {(msg.errorType === 'scenario_generation' ||
+                                        msg.text?.toLowerCase().includes('generate scenario')) &&
+                                        onFallbackScenario && (
+                                          <button
+                                            type="button"
+                                            className="error-fallback-btn"
+                                            onClick={() => onFallbackScenario(msg.id)}
+                                            title="Use pre-built Pakistani college curriculum scenario"
+                                          >
+                                            <span>Use Standard Scenario</span>
+                                          </button>
+                                        )}
+                                    </div>
                                   </div>
-                                </div>
-                              )}
-
-                              {/* Structured evaluation */}
-                              {msg.evaluation && (
-                                <EvaluationCard
-                                  payload={msg.evaluation}
-                                  studentResponse={msg.evaluatedResponse}
-                                />
-                              )}
-
-                              {/* Action row beneath assistant: only copy icon */}
-                              <div className="assistant-action-row">
-                                {msg.text && (
-                                  <button
-                                    type="button"
-                                    className="chatgpt-action-btn"
-                                    onClick={() => handleCopyMessage(msg.id, msg.text)}
-                                    title={copiedId === msg.id ? 'Copied to clipboard' : 'Copy message'}
-                                    aria-label="Copy message"
-                                  >
-                                    {copiedId === msg.id ? (
-                                      <Check size={14} className="text-success" />
-                                    ) : (
-                                      <Copy size={14} />
-                                    )}
-                                  </button>
                                 )}
-                              </div>
-                            </>
-                          )}
+
+                                {/* Structured evaluation */}
+                                {msg.evaluation && (
+                                  <EvaluationCard
+                                    payload={msg.evaluation}
+                                    studentResponse={msg.evaluatedResponse}
+                                  />
+                                )}
+
+                                {/* Action row beneath assistant: only copy icon */}
+                                <div className="assistant-action-row">
+                                  {msg.text && (
+                                    <button
+                                      type="button"
+                                      className="chatgpt-action-btn"
+                                      onClick={() => handleCopyMessage(msg.id, msg.text)}
+                                      title={copiedId === msg.id ? 'Copied to clipboard' : 'Copy message'}
+                                      aria-label="Copy message"
+                                    >
+                                      {copiedId === msg.id ? (
+                                        <Check size={14} className="text-success" />
+                                      ) : (
+                                        <Copy size={14} />
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              });
-            })()}
-          </div>
+                      )}
+                    </div>
+                  );
+                });
+              })()}
+            </div>
           )}
 
           {/* Session Summary Card — shown when all 15 assessment scenarios are completed */}
@@ -821,67 +763,114 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
         )}
 
-        {/* Text field and controls */}
+        {/* In Assessment Mode when conversation is empty: replace text field with Start Assessment Session button */}
         {!isCallActive && !assessmentSessionComplete && (
-          <div className="chatgpt-input-dock">
-            <form className="chatgpt-composer-box" onSubmit={handleSubmit}>
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                className="chatgpt-composer-textarea"
-                placeholder={
-                  isAssessmentMode && hasActiveAssessmentSession
-                    ? showAssessmentNextBtn
-                      ? 'Click "Next Scenario" above to proceed to the next prompt…'
-                      : `Respond to the scenario in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'}…`
-                    : messages.length === 0
-                      ? 'Ask anything or pick a speech act above to begin practice…'
-                      : `Reply in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'} with appropriate pragmatic register…`
-                }
-                value={draft}
-                onChange={handleTextareaChange}
-                onKeyDown={handleKeyDown}
-                disabled={isSending || (isAssessmentMode && showAssessmentNextBtn)}
-                maxLength={1500}
-                aria-label="Your response"
-              />
-
-              <div className="chatgpt-composer-actions">
-                {mode === 'learning' && (
-                  <button
-                    type="button"
-                    className="composer-call-btn"
-                    onClick={onStartCall}
-                    title="Start live voice practice session"
-                    aria-label="Start live voice practice session"
-                    disabled={callStatus === 'connecting'}
-                  >
-                    {callStatus === 'connecting' ? (
-                      <>
-                        <Loader2 size={15} className="spin text-brand" />
-                        <span className="composer-call-btn-text">Connecting…</span>
-                      </>
-                    ) : (
-                      <>
-                        <PhoneCall size={15} className="composer-call-icon" />
-                        <span className="composer-call-btn-text">Voice Call</span>
-                      </>
+          isAssessmentMode && messages.length === 0 ? (
+            <div className="chatgpt-input-dock chatgpt-input-dock--start-session">
+              <div className="chatgpt-dock-start-container">
+                {hasActiveAssessmentSession && !assessmentSessionComplete ? (
+                  <div className="assessment-start-btns-row">
+                    {onResumeAssessmentSession && (
+                      <button
+                        type="button"
+                        className="assessment-start-btn assessment-dock-btn"
+                        onClick={onResumeAssessmentSession}
+                        id="assessment-dock-resume-btn"
+                        title="Resume ongoing assessment session"
+                      >
+                        <Play size={18} />
+                        <span>Resume Scenario {(assessmentProgress?.completed || 0) + 1} of 15</span>
+                      </button>
                     )}
-                  </button>
+                    {onStartAssessmentSession && (
+                      <button
+                        type="button"
+                        className="assessment-start-btn assessment-start-btn--secondary assessment-dock-btn"
+                        onClick={onStartAssessmentSession}
+                        id="assessment-dock-restart-btn"
+                        title="Start over from scenario 1"
+                      >
+                        <span>Start Over</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  onStartAssessmentSession && (
+                    <button
+                      type="button"
+                      className="assessment-start-btn assessment-dock-btn"
+                      onClick={onStartAssessmentSession}
+                      id="assessment-dock-start-btn"
+                      title="Begin 15-scenario assessment session"
+                    >
+                      <Play size={18} />
+                      <span>Start Assessment Session</span>
+                    </button>
+                  )
                 )}
-
-                <button
-                  type="submit"
-                  className={`composer-send-btn ${draft.trim() && !isSending ? 'composer-send-btn--active' : ''}`}
-                  disabled={!draft.trim() || isSending}
-                  aria-label="Send message"
-                  title="Send message (or press Ctrl+Enter)"
-                >
-                  {isSending ? <Loader2 size={15} className="spin" /> : <ArrowUp size={16} />}
-                </button>
               </div>
-            </form>
-          </div>
+            </div>
+          ) : (
+            <div className="chatgpt-input-dock">
+              <form className="chatgpt-composer-box" onSubmit={handleSubmit}>
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  className="chatgpt-composer-textarea"
+                  placeholder={
+                    isAssessmentMode && hasActiveAssessmentSession
+                      ? showAssessmentNextBtn
+                        ? 'Click "Next Scenario" above to proceed to the next prompt…'
+                        : `Respond to the scenario in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'}…`
+                      : messages.length === 0
+                        ? 'Ask anything or pick a speech act above to begin practice…'
+                        : `Reply in ${teachingLanguage === 'urdu' ? 'Urdu' : 'English'} with appropriate pragmatic register…`
+                  }
+                  value={draft}
+                  onChange={handleTextareaChange}
+                  onKeyDown={handleKeyDown}
+                  disabled={isSending || (isAssessmentMode && showAssessmentNextBtn)}
+                  maxLength={1500}
+                  aria-label="Your response"
+                />
+
+                <div className="chatgpt-composer-actions">
+                  {mode === 'learning' && (
+                    <button
+                      type="button"
+                      className="composer-call-btn"
+                      onClick={onStartCall}
+                      title="Start live voice practice session"
+                      aria-label="Start live voice practice session"
+                      disabled={callStatus === 'connecting'}
+                    >
+                      {callStatus === 'connecting' ? (
+                        <>
+                          <Loader2 size={15} className="spin text-brand" />
+                          <span className="composer-call-btn-text">Connecting…</span>
+                        </>
+                      ) : (
+                        <>
+                          <PhoneCall size={15} className="composer-call-icon" />
+                          <span className="composer-call-btn-text">Voice Call</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="submit"
+                    className={`composer-send-btn ${draft.trim() && !isSending ? 'composer-send-btn--active' : ''}`}
+                    disabled={!draft.trim() || isSending}
+                    aria-label="Send message"
+                    title="Send message (or press Ctrl+Enter)"
+                  >
+                    {isSending ? <Loader2 size={15} className="spin" /> : <ArrowUp size={16} />}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )
         )}
       </footer>
       {/* Floating Scroll to Bottom Button */}

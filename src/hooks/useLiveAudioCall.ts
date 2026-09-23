@@ -15,6 +15,7 @@ import {
   playCallErrorTone,
 } from '../lib/audio-cues';
 import { stripThinkingPreamble, formatSpokenWordSpacing } from '../lib/markdown-utils';
+import { logger } from '../lib/telemetry';
 
 export type StartLiveCallOptions = LiveStartOptions;
 
@@ -308,6 +309,7 @@ export function useLiveAudioCall() {
 
       // Start realistic calling ring tone
       startRingingTone();
+      logger.trackAudioCall('call_started', { speechAct: options.speechAct, mode: options.mode, voiceName: options.voiceName });
 
       setState({
         ...initialState,
@@ -343,6 +345,7 @@ export function useLiveAudioCall() {
               stopRingingTone();
               playCallStartTone();
               stopDurationTimer();
+              logger.trackAudioCall('call_connected', { speechAct: options.speechAct, mode: options.mode });
               liveStartTimeRef.current = Date.now();
               durationIntervalRef.current = setInterval(() => {
                 const elapsed = Math.max(0, Math.floor((Date.now() - liveStartTimeRef.current) / 1000));
@@ -429,6 +432,7 @@ export function useLiveAudioCall() {
               stopDurationTimer();
               stopRingingTone();
               playCallErrorTone();
+              logger.trackAudioCall('call_failed', { speechAct: options.speechAct, mode: options.mode });
               setState((c) => ({ ...c, status: 'ended', error: null }));
             },
             onClose: () => {
@@ -463,10 +467,11 @@ export function useLiveAudioCall() {
         };
 
         await client.connect();
-      } catch {
+      } catch (err: any) {
         stopDurationTimer();
         stopRingingTone();
         playCallErrorTone();
+        logger.trackAudioCall(err?.message?.includes('Microphone') ? 'mic_denied' : 'call_failed', { error: err?.message });
         stoppingRef.current = true;
         await cleanup();
         setState((c) => ({
@@ -484,6 +489,7 @@ export function useLiveAudioCall() {
     stopDurationTimer();
     stopRingingTone();
     playCallEndTone();
+    logger.trackAudioCall('call_ended');
     setState((c) => ({ ...c, status: 'ending', notice: null }));
     await cleanup();
     setState((c) => ({

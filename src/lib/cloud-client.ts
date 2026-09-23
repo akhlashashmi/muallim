@@ -405,7 +405,7 @@ export async function fetchAllAdminResearchData(): Promise<AdminResearchData | n
  * Supported types: 'sessions', 'slots', 'transcripts', 'hashmap', 'corpus'.
  */
 export function downloadAdminExport(
-  type: 'sessions' | 'slots' | 'transcripts' | 'hashmap' | 'corpus' = 'sessions',
+  type: 'sessions' | 'slots' | 'transcripts' | 'hashmap' | 'corpus' | 'logs' = 'sessions',
   format: 'csv' | 'json' | 'md' = 'csv'
 ): void {
   const exportUrl = `${API_BASE}/api/admin/export?type=${type}&format=${format}`;

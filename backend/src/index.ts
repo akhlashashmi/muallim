@@ -3,9 +3,20 @@
  * Storage Engine: Cloudflare D1 (SQLite)
  */
 
+export interface AnalyticsEngineDataPoint {
+  indexes?: string[];
+  blobs?: (string | null)[];
+  doubles?: number[];
+}
+
+export interface AnalyticsEngineDataset {
+  writeDataPoint(event?: AnalyticsEngineDataPoint): void;
+}
+
 export interface Env {
   DB: D1Database;
   ASSETS?: Fetcher;
+  ANALYTICS?: AnalyticsEngineDataset;
   ENVIRONMENT?: string;
 }
 
@@ -145,6 +156,46 @@ function textResponse(content: string, filename: string, contentType = 'text/mar
 
 const escapeCsv = (str: string | number | undefined | null) =>
   `"${String(str ?? '').replace(/"/g, '""')}"`;
+
+function safeParseJson(str: string): any {
+  try {
+    return JSON.parse(str);
+  } catch {
+    return str;
+  }
+}
+
+// In-memory circular buffer for zero-D1-write production diagnostics
+export interface DiagnosticLogEntry {
+  id: string;
+  level: 'ERROR' | 'WARN' | 'INFO';
+  category: string;
+  eventName: string;
+  message: string;
+  details?: any;
+  participantHash?: string | null;
+  userEmail?: string | null;
+  sessionId?: string | null;
+  speechAct?: string | null;
+  mode?: string | null;
+  clientTimestamp: string;
+  userAgent?: string;
+  createdAt: string;
+}
+
+const MAX_MEMORY_LOGS = 200;
+const memoryLogs: DiagnosticLogEntry[] = [];
+let totalTelemetryEventsReceived = 0;
+let totalTelemetryErrorsReceived = 0;
+
+function pushDiagnosticLog(entry: DiagnosticLogEntry) {
+  totalTelemetryEventsReceived++;
+  if (entry.level === 'ERROR') totalTelemetryErrorsReceived++;
+  memoryLogs.unshift(entry);
+  if (memoryLogs.length > MAX_MEMORY_LOGS) {
+    memoryLogs.pop();
+  }
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -533,7 +584,7 @@ export default {
               updatedAt: s.updated_at || s.started_at,
             });
             if (s.user_email) {
-              syncParticipantMap(env.DB, hash, s.user_email, s.student_name || 'Participant').catch(() => {});
+              syncParticipantMap(env.DB, hash, s.user_email, s.student_name || 'Participant').catch(() => { });
             }
           }
         });
@@ -899,10 +950,315 @@ export default {
           });
         }
 
+        // 6. System Logs Export (CSV / JSON) — 0 D1 Reads / 0 D1 Writes
+        if (type === 'logs') {
+          const exportRows: DiagnosticLogEntry[] = [...memoryLogs];
+
+          if (format === 'json') {
+            return jsonResponse({
+              exportedAt: new Date().toISOString(),
+              total: exportRows.length,
+              engine: env.ANALYTICS ? 'cloudflare_analytics_engine' : 'memory_stream',
+              d1WritesConsumed: 0,
+              logs: exportRows,
+            });
+          }
+
+          const headers = [
+            'ID',
+            'Level',
+            'Category',
+            'Event Name',
+            'Message',
+            'Details (JSON)',
+            'Participant Hash',
+            'Speech Act',
+            'Mode',
+            'Client Timestamp',
+            'Created At',
+          ];
+
+          const rows = exportRows.map((r) => [
+            escapeCsv(r.id),
+            escapeCsv(r.level),
+            escapeCsv(r.category),
+            escapeCsv(r.eventName),
+            escapeCsv(r.message),
+            escapeCsv(typeof r.details === 'object' ? JSON.stringify(r.details) : r.details),
+            escapeCsv(r.participantHash),
+            escapeCsv(r.speechAct),
+            escapeCsv(r.mode),
+            escapeCsv(r.clientTimestamp),
+            escapeCsv(r.createdAt),
+          ]);
+
+          const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+          return csvResponse(csv, `SpeechActs_SystemLogs_${new Date().toISOString().slice(0, 10)}.csv`);
+        }
+
         return jsonResponse(
-          { error: 'Invalid export type. Supported: "sessions", "slots", "transcripts", "hashmap", "corpus"' },
+          { error: 'Invalid export type. Supported: "sessions", "slots", "transcripts", "hashmap", "corpus", "logs"' },
           400
         );
+      }
+
+      // ── 5. Cloudflare Native Telemetry & Production Diagnostics (0 D1 Writes Guaranteed) ──
+
+      // Helper function to process each log entry with Cloudflare Analytics Engine
+      const processTelemetryEvent = async (item: any) => {
+        const rawLevel = String(item.level || 'INFO').toUpperCase();
+        const level: 'ERROR' | 'WARN' | 'INFO' = ['ERROR', 'WARN', 'INFO'].includes(rawLevel)
+          ? (rawLevel as any)
+          : 'INFO';
+        const category = String(item.category || 'general').slice(0, 40);
+        const eventName = String(item.eventName || item.event_name || 'log_event').slice(0, 60);
+        const message = String(item.message || '').slice(0, 500);
+        const detailsJson = item.details !== undefined
+          ? (typeof item.details === 'string' ? item.details : JSON.stringify(item.details))
+          : (item.details_json || null);
+        const userEmail = (item.userEmail || item.user_email || '').trim().toLowerCase();
+        const participantHash = item.participantHash || item.participant_hash || (userEmail ? computeParticipantHash(userEmail) : null);
+        const sessionId = item.sessionId || item.session_id || null;
+        const speechAct = item.speechAct || item.speech_act || null;
+        const mode = item.mode || null;
+        const clientTimestamp = item.clientTimestamp || item.client_timestamp || new Date().toISOString();
+        const userAgent = (item.userAgent || item.user_agent || request.headers.get('user-agent') || '').slice(0, 200);
+        const id = item.id || crypto.randomUUID();
+        const nowIso = new Date().toISOString();
+
+        // 1. Cloudflare Workers Analytics Engine (10M free data points / month, 0 D1 writes!)
+        if (env.ANALYTICS) {
+          try {
+            env.ANALYTICS.writeDataPoint({
+              indexes: [level],
+              blobs: [
+                category,
+                eventName,
+                message,
+                participantHash || 'anonymous',
+                speechAct || '',
+                mode || '',
+                sessionId || '',
+                userAgent.slice(0, 80),
+                detailsJson ? detailsJson.slice(0, 400) : '',
+              ],
+              doubles: [
+                item.details?.latencyMs || 0,
+                item.details?.score || 0,
+                1,
+              ],
+            });
+          } catch (aeErr) {
+            console.warn('[Analytics Engine write failed]:', aeErr);
+          }
+        }
+
+        // 2. In-Memory Diagnostic Buffer (Fast, 0 D1 writes, instant admin inspect)
+        const logEntry: DiagnosticLogEntry = {
+          id,
+          level,
+          category,
+          eventName,
+          message,
+          details: item.details || (detailsJson ? safeParseJson(detailsJson) : undefined),
+          participantHash,
+          userEmail: userEmail || null,
+          sessionId,
+          speechAct,
+          mode,
+          clientTimestamp,
+          userAgent,
+          createdAt: nowIso,
+        };
+        pushDiagnosticLog(logEntry);
+
+        // 3. Cloudflare Workers Logs (Live stream to Cloudflare Dashboard & wrangler tail, 0 D1 writes)
+        if (level === 'ERROR') {
+          console.error(`[TELEMETRY_ERROR] [${category}] ${eventName}: ${message}`, detailsJson ? detailsJson.slice(0, 300) : '');
+        } else if (level === 'WARN') {
+          console.warn(`[TELEMETRY_WARN] [${category}] ${eventName}: ${message}`);
+        }
+
+        // STRICT GUARANTEE: Zero D1 writes or reads! D1 quota is 100% reserved for research data.
+        return id;
+      };
+
+      // POST /api/logs (Single Log — 0 D1 writes)
+      if (path === '/api/logs' && request.method === 'POST') {
+        const body: any = await request.json().catch(() => ({}));
+        const logId = await processTelemetryEvent(body);
+        return jsonResponse({
+          success: true,
+          logId,
+          engine: env.ANALYTICS ? 'cloudflare_analytics_engine' : 'memory_stream',
+          d1WritesConsumed: 0,
+        });
+      }
+
+      // POST /api/logs/batch (Batch Ingestion)
+      if (path === '/api/logs/batch' && request.method === 'POST') {
+        const body: any = await request.json().catch(() => ({}));
+        const logs: any[] = Array.isArray(body.logs) ? body.logs : [];
+        if (logs.length === 0) {
+          return jsonResponse({ success: true, count: 0 });
+        }
+
+        const safeBatch = logs.slice(0, 50);
+        for (const item of safeBatch) {
+          await processTelemetryEvent(item);
+        }
+
+        return jsonResponse({
+          success: true,
+          count: safeBatch.length,
+          engine: env.ANALYTICS ? 'cloudflare_analytics_engine' : 'memory_stream',
+        });
+      }
+
+      // GET /api/admin/logs (Query diagnostics with zero-D1 write cost)
+      if (path === '/api/admin/logs' && request.method === 'GET') {
+        const level = url.searchParams.get('level')?.toUpperCase() || '';
+        const category = url.searchParams.get('category') || '';
+        const search = url.searchParams.get('search')?.trim().toLowerCase() || '';
+        const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '50', 10), 1), 100);
+        const offset = Math.max(parseInt(url.searchParams.get('offset') || '0', 10), 0);
+
+        let filtered = [...memoryLogs];
+        if (level && ['ERROR', 'WARN', 'INFO'].includes(level)) {
+          filtered = filtered.filter((l) => l.level === level);
+        }
+        if (category && category !== 'ALL') {
+          filtered = filtered.filter((l) => l.category === category);
+        }
+        if (search) {
+          filtered = filtered.filter((l) =>
+            l.message.toLowerCase().includes(search) ||
+            l.eventName.toLowerCase().includes(search) ||
+            (l.participantHash && l.participantHash.toLowerCase().includes(search))
+          );
+        }
+
+        const paginated = filtered.slice(offset, offset + limit);
+
+        return jsonResponse({
+          logs: paginated,
+          total: filtered.length,
+          limit,
+          offset,
+          engine: env.ANALYTICS ? 'cloudflare_analytics_engine' : 'memory_stream',
+          d1WritesSaved: totalTelemetryEventsReceived,
+        });
+      }
+
+      // GET /api/admin/analytics (Real-time system health summary - 0 D1 writes)
+      if (path === '/api/admin/analytics' && request.method === 'GET') {
+        let scenarioSuccess = 0;
+        let scenarioFailed = 0;
+        let scenarioFallback = 0;
+        let evalSuccess = 0;
+        let evalFailed = 0;
+        let callStarted = 0;
+        let callConnected = 0;
+        let callFailed = 0;
+        let runtimeErrors = 0;
+        let errors24h = 0;
+        let warnings24h = 0;
+
+        const categoryCounts: Record<string, number> = {};
+        const errorEvents: Record<string, { count: number; category: string; sample: string; lastSeen: string }> = {};
+
+        const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+
+        memoryLogs.forEach((l) => {
+          const cat = l.category;
+          categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+          const logTime = new Date(l.createdAt).getTime();
+
+          if (l.level === 'ERROR') {
+            if (logTime >= oneDayAgo) errors24h++;
+            if (!errorEvents[l.eventName]) {
+              errorEvents[l.eventName] = { count: 0, category: cat, sample: l.message, lastSeen: l.createdAt };
+            }
+            errorEvents[l.eventName].count++;
+          } else if (l.level === 'WARN') {
+            if (logTime >= oneDayAgo) warnings24h++;
+          }
+
+          if (cat === 'ai_scenario') {
+            if (l.eventName.includes('success')) scenarioSuccess++;
+            else if (l.eventName.includes('fail') || l.eventName.includes('error')) scenarioFailed++;
+            else if (l.eventName.includes('fallback')) scenarioFallback++;
+          } else if (cat === 'ai_evaluation') {
+            if (l.eventName.includes('success')) evalSuccess++;
+            else if (l.eventName.includes('fail') || l.eventName.includes('error')) evalFailed++;
+          } else if (cat === 'audio_call') {
+            if (l.eventName === 'call_started') callStarted++;
+            else if (l.eventName === 'call_connected') callConnected++;
+            else if (l.eventName.includes('fail') || l.eventName.includes('error')) callFailed++;
+          } else if (cat === 'client_runtime') {
+            runtimeErrors++;
+          }
+        });
+
+        const topErrors = Object.entries(errorEvents).map(([eventName, data]) => ({
+          event_name: eventName,
+          category: data.category,
+          count: data.count,
+          last_seen: data.lastSeen,
+          sample_msg: data.sample,
+        })).sort((a, b) => b.count - a.count).slice(0, 10);
+
+        let health: 'healthy' | 'warning' | 'degraded' = 'healthy';
+        if (errors24h > 10 || runtimeErrors > 5) {
+          health = 'degraded';
+        } else if (errors24h > 0 || warnings24h > 15) {
+          health = 'warning';
+        }
+
+        return jsonResponse({
+          health,
+          cloudflareAnalyticsEngine: {
+            active: !!env.ANALYTICS,
+            dataset: 'speech_acts_telemetry',
+            freeMonthlyQuota: '10,000,000 data points',
+            d1WritesConsumedByTelemetry: 0,
+            d1QuotaProtected: true,
+          },
+          summary: {
+            totalLogs: memoryLogs.length,
+            errors24h,
+            warnings24h,
+            runtimeErrors,
+          },
+          aiMetrics: {
+            scenario: {
+              success: scenarioSuccess,
+              failed: scenarioFailed,
+              fallbackUsed: scenarioFallback,
+              successRate: (scenarioSuccess + scenarioFailed) > 0
+                ? Math.round((scenarioSuccess / (scenarioSuccess + scenarioFailed)) * 100)
+                : 100,
+            },
+            evaluation: {
+              success: evalSuccess,
+              failed: evalFailed,
+              successRate: (evalSuccess + evalFailed) > 0
+                ? Math.round((evalSuccess / (evalSuccess + evalFailed)) * 100)
+                : 100,
+            },
+          },
+          audioMetrics: {
+            started: callStarted,
+            connected: callConnected,
+            failed: callFailed,
+          },
+          topErrors,
+          categoryBreakdown: Object.entries(categoryCounts).map(([category, count]) => ({
+            category,
+            count,
+          })),
+          timestamp: new Date().toISOString(),
+        });
       }
 
       if (env.ASSETS) {

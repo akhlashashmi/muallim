@@ -27,9 +27,15 @@ import {
   ArrowRight,
   Clock,
   BookOpen,
+  Activity,
+  AlertTriangle,
+  Server,
+  Zap,
+  Terminal,
 } from 'lucide-react';
-import type { AdminResearchData } from '../types/api';
+import type { AdminResearchData, SystemLogEntry, SystemAnalyticsSummary } from '../types/api';
 import { fetchAllAdminResearchData, downloadAdminExport } from '../lib/cloud-client';
+import { fetchAdminLogs, fetchAdminAnalytics } from '../lib/telemetry';
 import { buildParticipantProgressList, type ParticipantProgressRecord } from '../lib/student-progress';
 import { ParticipantProgressChart } from './ParticipantProgressChart';
 import { AdminPagination } from './AdminPagination';
@@ -42,8 +48,18 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
   const [data, setData] = useState<AdminResearchData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Tab navigation: 'participants' | 'sessions'
-  const [activeTab, setActiveTab] = useState<'participants' | 'sessions'>('participants');
+  // Tab navigation: 'participants' | 'sessions' | 'telemetry'
+  const [activeTab, setActiveTab] = useState<'participants' | 'sessions' | 'telemetry'>('participants');
+
+  // Telemetry & Cloudflare Analytics State (0 D1 Writes)
+  const [telemetryLogs, setTelemetryLogs] = useState<SystemLogEntry[]>([]);
+  const [telemetryAnalytics, setTelemetryAnalytics] = useState<SystemAnalyticsSummary | null>(null);
+  const [telemetryLoading, setTelemetryLoading] = useState<boolean>(false);
+  const [telemetryLevelFilter, setTelemetryLevelFilter] = useState<string>('ALL');
+  const [telemetryCategoryFilter, setTelemetryCategoryFilter] = useState<string>('ALL');
+  const [telemetrySearch, setTelemetrySearch] = useState<string>('');
+  const [selectedLogEntry, setSelectedLogEntry] = useState<SystemLogEntry | null>(null);
+  const [copiedLogJson, setCopiedLogJson] = useState<boolean>(false);
 
   // De-identification mask toggle
   const [showIdentifiableInfo, setShowIdentifiableInfo] = useState<boolean>(false);
@@ -86,9 +102,32 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
     setLoading(false);
   };
 
+  const loadTelemetry = async () => {
+    setTelemetryLoading(true);
+    const [logsRes, analyticsRes] = await Promise.all([
+      fetchAdminLogs({
+        level: telemetryLevelFilter,
+        category: telemetryCategoryFilter,
+        search: telemetrySearch,
+        limit: 100,
+      }),
+      fetchAdminAnalytics(),
+    ]);
+    setTelemetryLogs(logsRes.logs);
+    setTelemetryAnalytics(analyticsRes);
+    setTelemetryLoading(false);
+  };
+
   useEffect(() => {
     loadData();
+    loadTelemetry();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'telemetry') {
+      loadTelemetry();
+    }
+  }, [activeTab, telemetryLevelFilter, telemetryCategoryFilter, telemetrySearch]);
 
   const handleCopyHash = (hash: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -311,6 +350,20 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                     <span className="export-menu-item-sub">CSV crosswalk linking hashes to real identities</span>
                   </div>
                 </button>
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    downloadAdminExport('logs', 'csv');
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <Activity size={15} style={{ color: '#f97316' }} />
+                  <div className="export-menu-item-text">
+                    <span className="export-menu-item-title">Diagnostic Logs (CSV)</span>
+                    <span className="export-menu-item-sub">Cloudflare telemetry logs & events (0 D1 writes)</span>
+                  </div>
+                </button>
               </div>
             )}
           </div>
@@ -420,6 +473,26 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
               <Layers size={15} />
               <span>All Assessment Sessions</span>
               <span className="admin-tab-badge">{data?.sessions?.length ?? 0}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'telemetry'}
+              className={`admin-tab-btn ${activeTab === 'telemetry' ? 'admin-tab-btn--active' : ''}`}
+              onClick={() => setActiveTab('telemetry')}
+            >
+              <Activity size={15} />
+              <span>System Health & Cloudflare Analytics</span>
+              {telemetryAnalytics?.summary?.errors24h ? (
+                <span className="admin-tab-badge admin-tab-badge--error">
+                  {telemetryAnalytics.summary.errors24h}
+                </span>
+              ) : (
+                <span className="admin-tab-badge" style={{ background: '#ecfdf5', color: '#059669' }}>
+                  ✓ 0 D1
+                </span>
+              )}
             </button>
           </div>
         </section>
@@ -567,13 +640,12 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                             <td>
                               {p.scoreDelta !== null ? (
                                 <span
-                                  className={`gain-badge ${
-                                    p.scoreDelta > 0
+                                  className={`gain-badge ${p.scoreDelta > 0
                                       ? 'gain-positive'
                                       : p.scoreDelta < 0
-                                      ? 'gain-negative'
-                                      : 'gain-neutral'
-                                  }`}
+                                        ? 'gain-negative'
+                                        : 'gain-neutral'
+                                    }`}
                                 >
                                   {p.scoreDelta > 0 ? (
                                     <ArrowUpRight size={11} />
@@ -639,9 +711,8 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                                     <div className="tray-milestone">
                                       <span className="tray-milestone-label">Net Learning Gain (Δ)</span>
                                       <span
-                                        className={`tray-milestone-val ${
-                                          p.scoreDelta !== null && p.scoreDelta > 0 ? 'text-emerald' : ''
-                                        }`}
+                                        className={`tray-milestone-val ${p.scoreDelta !== null && p.scoreDelta > 0 ? 'text-emerald' : ''
+                                          }`}
                                       >
                                         {p.scoreDelta !== null ? `${p.scoreDelta >= 0 ? '+' : ''}${p.scoreDelta} pts` : '—'}
                                       </span>
@@ -683,9 +754,8 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                                               <td>
                                                 <div className="session-number-pill">
                                                   <span
-                                                    className={`status-dot ${
-                                                      isDone ? 'status-dot--done' : 'status-dot--active'
-                                                    }`}
+                                                    className={`status-dot ${isDone ? 'status-dot--done' : 'status-dot--active'
+                                                      }`}
                                                   />
                                                   <span>Session #{sess.sessionNumber}</span>
                                                 </div>
@@ -939,9 +1009,9 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                           <td className="date-cell">
                             {session.startedAt
                               ? new Date(session.startedAt).toLocaleDateString([], {
-                                  month: 'short',
-                                  day: 'numeric',
-                                })
+                                month: 'short',
+                                day: 'numeric',
+                              })
                               : '—'}
                           </td>
 
@@ -979,6 +1049,294 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
               }}
               itemLabel="sessions"
             />
+          </section>
+        )}
+
+        {/* ── TAB 3: SYSTEM HEALTH & CLOUDFLARE ANALYTICS (0 D1 Writes) ── */}
+        {activeTab === 'telemetry' && (
+          <section className="telemetry-dashboard-container">
+            {/* Cloudflare Analytics Engine Banner */}
+            <div className="telemetry-engine-strip">
+              <div className="telemetry-engine-left">
+                <div className="telemetry-engine-icon">⚡</div>
+                <div>
+                  <div className="telemetry-engine-title">Cloudflare Workers Analytics Engine</div>
+                  <div className="telemetry-engine-subtitle">
+                    Production error tracking, AI pipeline health & runtime observability (Dataset: <code>speech_acts_telemetry</code>)
+                  </div>
+                </div>
+              </div>
+              <div className="telemetry-engine-pills">
+                <span className="engine-pill engine-pill--quota">
+                  <Zap size={13} />
+                  <span>10,000,000 Free Events/mo</span>
+                </span>
+                <span className="engine-pill engine-pill--d1safe">
+                  <CheckCircle2 size={13} />
+                  <span>0 D1 Writes Consumed</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Telemetry KPIs Grid */}
+            <div className="telemetry-kpis-grid">
+              {/* KPI 1: System Health */}
+              <div className="telemetry-kpi-card">
+                <div className="telemetry-kpi-header">
+                  <span className="telemetry-kpi-title">System Status</span>
+                  <span className={`telemetry-health-pill telemetry-health-pill--${telemetryAnalytics?.health || 'healthy'}`}>
+                    <span className="telemetry-health-dot" />
+                    <span>{telemetryAnalytics?.health || 'Healthy'}</span>
+                  </span>
+                </div>
+                <div className="telemetry-kpi-main-val">
+                  <span style={{ color: (telemetryAnalytics?.summary?.errors24h ?? 0) > 0 ? '#dc2626' : '#16a34a' }}>
+                    {telemetryAnalytics?.summary?.errors24h ?? 0}
+                  </span>
+                  <small style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}> errors (24h)</small>
+                </div>
+                <span className="telemetry-kpi-subtext">
+                  {telemetryAnalytics?.summary?.warnings24h ?? 0} warnings recorded
+                </span>
+              </div>
+
+              {/* KPI 2: AI Scenario Generation */}
+              <div className="telemetry-kpi-card">
+                <div className="telemetry-kpi-header">
+                  <span className="telemetry-kpi-title">AI Scenario Gen</span>
+                  <Sparkles size={14} style={{ color: '#6366f1' }} />
+                </div>
+                <div className="telemetry-kpi-main-val">
+                  <span>{telemetryAnalytics?.aiMetrics?.scenario?.successRate ?? 100}%</span>
+                  <small style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}> success</small>
+                </div>
+                <span className="telemetry-kpi-subtext">
+                  {telemetryAnalytics?.aiMetrics?.scenario?.success ?? 0} ok • {telemetryAnalytics?.aiMetrics?.scenario?.fallbackUsed ?? 0} fallbacks
+                </span>
+              </div>
+
+              {/* KPI 3: AI Evaluation Pipeline */}
+              <div className="telemetry-kpi-card">
+                <div className="telemetry-kpi-header">
+                  <span className="telemetry-kpi-title">AI Evaluations</span>
+                  <Award size={14} style={{ color: '#059669' }} />
+                </div>
+                <div className="telemetry-kpi-main-val">
+                  <span>{telemetryAnalytics?.aiMetrics?.evaluation?.successRate ?? 100}%</span>
+                  <small style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}> success</small>
+                </div>
+                <span className="telemetry-kpi-subtext">
+                  {telemetryAnalytics?.aiMetrics?.evaluation?.success ?? 0} evaluations • {telemetryAnalytics?.aiMetrics?.evaluation?.failed ?? 0} failed
+                </span>
+              </div>
+
+              {/* KPI 4: Audio Calling Health */}
+              <div className="telemetry-kpi-card">
+                <div className="telemetry-kpi-header">
+                  <span className="telemetry-kpi-title">Live Voice Calls</span>
+                  <Activity size={14} style={{ color: '#f59e0b' }} />
+                </div>
+                <div className="telemetry-kpi-main-val">
+                  <span>{telemetryAnalytics?.audioMetrics?.connected ?? 0}</span>
+                  <small style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}> connected</small>
+                </div>
+                <span className="telemetry-kpi-subtext">
+                  {telemetryAnalytics?.audioMetrics?.started ?? 0} started • {telemetryAnalytics?.audioMetrics?.failed ?? 0} issues
+                </span>
+              </div>
+            </div>
+
+            {/* Top Production Errors (if any exist) */}
+            {telemetryAnalytics?.topErrors && telemetryAnalytics.topErrors.length > 0 && (
+              <div className="telemetry-top-errors-box">
+                <div className="top-errors-header">
+                  <div className="top-errors-title">
+                    <AlertTriangle size={15} />
+                    <span>Top Production Exceptions (Zero White-Screen Impact)</span>
+                  </div>
+                  <span style={{ fontSize: '12px', color: '#991b1b', fontWeight: 600 }}>
+                    Auto-intercepted & handled
+                  </span>
+                </div>
+                <div className="top-errors-list">
+                  {telemetryAnalytics.topErrors.map((err, idx) => (
+                    <div key={idx} className="top-error-row">
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="top-error-name">{err.event_name}</div>
+                        <div className="top-error-sample">{err.sample_msg}</div>
+                      </div>
+                      <span className="top-error-count-pill">{err.count}×</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Filter and Control Bar */}
+            <div className="telemetry-controls-strip">
+              <div className="telemetry-controls-left">
+                <div className="telemetry-search-box">
+                  <Search size={14} />
+                  <input
+                    type="text"
+                    className="telemetry-search-input"
+                    placeholder="Search errors, events, participant hashes…"
+                    value={telemetrySearch}
+                    onChange={(e) => setTelemetrySearch(e.target.value)}
+                  />
+                  {telemetrySearch && (
+                    <button
+                      type="button"
+                      className="search-clear-btn"
+                      onClick={() => setTelemetrySearch('')}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  className="telemetry-select"
+                  value={telemetryLevelFilter}
+                  onChange={(e) => setTelemetryLevelFilter(e.target.value)}
+                  aria-label="Filter by level"
+                >
+                  <option value="ALL">All Levels</option>
+                  <option value="ERROR">Errors Only</option>
+                  <option value="WARN">Warnings Only</option>
+                  <option value="INFO">Info Logs</option>
+                </select>
+
+                <select
+                  className="telemetry-select"
+                  value={telemetryCategoryFilter}
+                  onChange={(e) => setTelemetryCategoryFilter(e.target.value)}
+                  aria-label="Filter by category"
+                >
+                  <option value="ALL">All Categories</option>
+                  <option value="ai_scenario">AI Scenario</option>
+                  <option value="ai_evaluation">AI Evaluation</option>
+                  <option value="audio_call">Live Voice Calls</option>
+                  <option value="client_runtime">Client Runtime</option>
+                  <option value="network">Network</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="admin-clean-btn admin-clean-btn--refresh"
+                  onClick={loadTelemetry}
+                  disabled={telemetryLoading}
+                  title="Refresh telemetry"
+                >
+                  <RefreshCw size={14} className={telemetryLoading ? 'spin' : ''} />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  className="admin-clean-btn admin-clean-btn--export"
+                  onClick={() => downloadAdminExport('logs', 'csv')}
+                  title="Export telemetry CSV"
+                >
+                  <Download size={14} />
+                  <span>Export CSV</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Logs Table */}
+            <div className="telemetry-table-card">
+              <div className="telemetry-table-wrapper">
+                <table className="telemetry-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '130px' }}>Timestamp</th>
+                      <th style={{ width: '90px' }}>Level</th>
+                      <th style={{ width: '120px' }}>Category</th>
+                      <th style={{ width: '160px' }}>Event Name</th>
+                      <th>Message</th>
+                      <th style={{ width: '130px' }}>Participant</th>
+                      <th style={{ width: '80px', textAlign: 'right' }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {telemetryLoading ? (
+                      <tr>
+                        <td colSpan={7} style={{ textAlign: 'center', padding: '36px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                            <RefreshCw size={16} className="spin text-indigo" />
+                            <span>Loading live telemetry stream from Cloudflare…</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : telemetryLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: '#64748b' }}>
+                          <CheckCircle2 size={24} style={{ color: '#10b981', margin: '0 auto 8px' }} />
+                          <div style={{ fontWeight: 600 }}>No telemetry events matching filters</div>
+                          <div style={{ fontSize: '12px', marginTop: '4px' }}>
+                            All systems operating normally without unhandled errors.
+                          </div>
+                        </td>
+                      </tr>
+                    ) : (
+                      telemetryLogs.map((log) => {
+                        const lvlClass =
+                          log.level === 'ERROR'
+                            ? 'telemetry-level-badge--error'
+                            : log.level === 'WARN'
+                            ? 'telemetry-level-badge--warn'
+                            : 'telemetry-level-badge--info';
+
+                        const formattedTime = log.createdAt
+                          ? new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                          : '—';
+
+                        return (
+                          <tr key={log.id}>
+                            <td style={{ color: '#64748b', fontSize: '11.5px', fontFamily: 'monospace' }}>
+                              {formattedTime}
+                            </td>
+                            <td>
+                              <span className={`telemetry-level-badge ${lvlClass}`}>
+                                {log.level}
+                              </span>
+                            </td>
+                            <td>
+                              <span className="telemetry-category-pill">{log.category}</span>
+                            </td>
+                            <td>
+                              <span className="telemetry-event-name">{log.eventName}</span>
+                            </td>
+                            <td>
+                              <div className="telemetry-msg-cell" title={log.message}>
+                                {log.message}
+                              </div>
+                            </td>
+                            <td>
+                              <span style={{ fontFamily: 'monospace', fontSize: '11.5px', color: '#475569' }}>
+                                {log.participantHash ? log.participantHash.slice(0, 10) : '—'}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <button
+                                type="button"
+                                className="telemetry-inspect-btn"
+                                onClick={() => setSelectedLogEntry(log)}
+                                title="Inspect error stack & payload"
+                              >
+                                <span>Inspect</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </section>
         )}
       </main>
@@ -1088,6 +1446,109 @@ export const AdminResearchDataPage: React.FC<AdminResearchDataPageProps> = () =>
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Diagnostic Log Entry Inspector Modal ── */}
+      {selectedLogEntry && (
+        <div className="admin-modal-overlay" onClick={() => setSelectedLogEntry(null)}>
+          <div className="admin-modal-container" style={{ maxWidth: '680px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-header">
+              <div className="modal-header-info">
+                <div className="modal-top-badges">
+                  <span
+                    className={`telemetry-level-badge ${
+                      selectedLogEntry.level === 'ERROR'
+                        ? 'telemetry-level-badge--error'
+                        : selectedLogEntry.level === 'WARN'
+                        ? 'telemetry-level-badge--warn'
+                        : 'telemetry-level-badge--info'
+                    }`}
+                  >
+                    {selectedLogEntry.level}
+                  </span>
+                  <span className="telemetry-category-pill">{selectedLogEntry.category}</span>
+                  <span style={{ fontFamily: 'monospace', fontSize: '12px', color: '#64748b' }}>
+                    {selectedLogEntry.createdAt ? new Date(selectedLogEntry.createdAt).toLocaleString() : ''}
+                  </span>
+                </div>
+                <h3 className="modal-student-title" style={{ fontFamily: 'monospace', fontSize: '15px' }}>
+                  {selectedLogEntry.eventName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setSelectedLogEntry(null)}
+                aria-label="Close details"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="admin-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+              <div className="telemetry-modal-meta-grid">
+                <div className="telemetry-meta-item">
+                  <span className="telemetry-meta-label">Participant Hash</span>
+                  <span className="telemetry-meta-val">{selectedLogEntry.participantHash || 'Anonymous'}</span>
+                </div>
+                <div className="telemetry-meta-item">
+                  <span className="telemetry-meta-label">Speech Act</span>
+                  <span className="telemetry-meta-val">{selectedLogEntry.speechAct || 'N/A'}</span>
+                </div>
+                <div className="telemetry-meta-item">
+                  <span className="telemetry-meta-label">Mode</span>
+                  <span className="telemetry-meta-val">{selectedLogEntry.mode || 'N/A'}</span>
+                </div>
+                <div className="telemetry-meta-item">
+                  <span className="telemetry-meta-label">Session ID</span>
+                  <span className="telemetry-meta-val">{selectedLogEntry.sessionId || 'N/A'}</span>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '14px' }}>
+                <span className="telemetry-meta-label" style={{ display: 'block', marginBottom: '4px' }}>
+                  Event Message
+                </span>
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    background: selectedLogEntry.level === 'ERROR' ? '#fef2f2' : '#f8fafc',
+                    border: `1px solid ${selectedLogEntry.level === 'ERROR' ? '#fee2e2' : '#e2e8f0'}`,
+                    color: selectedLogEntry.level === 'ERROR' ? '#991b1b' : '#0f172a',
+                    fontWeight: 600,
+                    fontSize: '13px',
+                  }}
+                >
+                  {selectedLogEntry.message}
+                </div>
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <span className="telemetry-meta-label">JSON Details & Diagnostic Stack</span>
+                  <button
+                    type="button"
+                    className="telemetry-inspect-btn"
+                    onClick={() => {
+                      navigator.clipboard.writeText(JSON.stringify(selectedLogEntry, null, 2));
+                      setCopiedLogJson(true);
+                      setTimeout(() => setCopiedLogJson(false), 2000);
+                    }}
+                  >
+                    {copiedLogJson ? <Check size={12} className="text-emerald" /> : <Copy size={12} />}
+                    <span>{copiedLogJson ? 'Copied!' : 'Copy JSON'}</span>
+                  </button>
+                </div>
+                <pre className="telemetry-modal-raw-json">
+                  {selectedLogEntry.details
+                    ? JSON.stringify(selectedLogEntry.details, null, 2)
+                    : JSON.stringify(selectedLogEntry, null, 2)}
+                </pre>
+              </div>
             </div>
           </div>
         </div>

@@ -335,3 +335,75 @@ export type EvaluateOrCoachParams = {
   studentName?: string;
   history?: ChatMessage[];
 };
+
+/* ── Production Telemetry & System Diagnostics Types ── */
+
+export type SystemLogLevel = 'ERROR' | 'WARN' | 'INFO' | 'DEBUG';
+
+export type SystemLogCategory =
+  | 'ai_scenario'
+  | 'ai_evaluation'
+  | 'audio_call'
+  | 'client_runtime'
+  | 'network'
+  | 'session'
+  | 'auth'
+  | 'general';
+
+export interface SystemLogEntry {
+  id: string;
+  level: SystemLogLevel;
+  category: SystemLogCategory | string;
+  eventName: string;
+  message: string;
+  details?: any;
+  participantHash?: string | null;
+  userEmail?: string | null;
+  sessionId?: string | null;
+  speechAct?: string | null;
+  mode?: string | null;
+  clientTimestamp?: string;
+  userAgent?: string;
+  createdAt?: string;
+}
+
+export interface SystemAnalyticsSummary {
+  health: 'healthy' | 'warning' | 'degraded';
+  summary: {
+    totalLogs: number;
+    errors24h: number;
+    warnings24h: number;
+    runtimeErrors: number;
+  };
+  aiMetrics: {
+    scenario: {
+      success: number;
+      failed: number;
+      fallbackUsed: number;
+      successRate: number;
+    };
+    evaluation: {
+      success: number;
+      failed: number;
+      successRate: number;
+    };
+  };
+  audioMetrics: {
+    started: number;
+    connected: number;
+    failed: number;
+  };
+  topErrors: Array<{
+    event_name: string;
+    category: string;
+    count: number;
+    last_seen: string;
+    sample_msg: string;
+  }>;
+  categoryBreakdown: Array<{
+    category: string;
+    level: string;
+    count: number;
+  }>;
+  timestamp: string;
+}

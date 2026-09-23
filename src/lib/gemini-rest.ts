@@ -18,6 +18,7 @@ import {
   PROMPT_VERSION,
 } from './instructions';
 import { parseScenarioResponse } from './evaluator';
+import { logger } from './telemetry';
 
 export const GEMINI_API_KEY_STORAGE = 'gemini_api_key_v1';
 export const GEMINI_CHAT_MODEL_STORAGE = 'gemini_chat_model_v1';
@@ -151,12 +152,25 @@ async function generateStructured({
     },
   };
 
+  const startTime = Date.now();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-  const res = await fetchWithRetry(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  let res: Response;
+  try {
+    res = await fetchWithRetry(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (err: any) {
+    const latencyMs = Date.now() - startTime;
+    logger.error('network', 'gemini_network_failure', err?.message || 'Network error fetching Gemini API', {
+      model,
+      latencyMs,
+    });
+    throw err;
+  }
+
+  const latencyMs = Date.now() - startTime;
 
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
@@ -166,12 +180,23 @@ async function generateStructured({
     } catch {
       /* ignore */
     }
+    logger.error('network', 'gemini_http_error', `Gemini API returned ${res.status}: ${detail}`, {
+      model,
+      status: res.status,
+      latencyMs,
+    });
     throw new Error(`Gemini API error: ${detail}`);
   }
 
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('The AI returned an empty response. Please try again.');
+  if (!text) {
+    logger.error('ai_scenario', 'gemini_empty_response', 'The AI returned an empty response body.', {
+      model,
+      latencyMs,
+    });
+    throw new Error('The AI returned an empty response. Please try again.');
+  }
   return text;
 }
 
@@ -251,6 +276,11 @@ export async function generateScenarioWithRetry(
         parsed.scenario.description.trim() !== 'A scenario is being prepared.' &&
         parsed.scenario.promptQuestion?.trim()
       ) {
+        logger.trackScenarioGen('success', {
+          speechAct: params.speechAct,
+          difficulty,
+          scenarioTitle: parsed.scenario.title,
+        });
         return parsed;
       }
       throw new Error('AI scenario incomplete: missing essential title or description.');
@@ -263,6 +293,12 @@ export async function generateScenarioWithRetry(
       }
     }
   }
+
+  logger.trackScenarioGen('failed', {
+    speechAct: params.speechAct,
+    difficulty,
+    error: lastError,
+  });
 
   throw lastError instanceof Error
     ? lastError
@@ -374,14 +410,30 @@ TASK INSTRUCTIONS:
    - Complete the structured evaluation fields (overallScore 1-10, rating, summary, dimensions, strengths, improvements, modelResponse, rationale, nextDifficulty).
 5. Output valid JSON strictly conforming to the schema.`;
 
-  return generateStructured({
-    apiKey,
-    model,
-    systemInstruction,
-    userPrompt,
-    responseSchema: INTERACTION_RESPONSE_SCHEMA,
-    temperature: 0.3,
-  });
+  try {
+    const raw = await generateStructured({
+      apiKey,
+      model,
+      systemInstruction,
+      userPrompt,
+      responseSchema: INTERACTION_RESPONSE_SCHEMA,
+      temperature: 0.3,
+    });
+    logger.trackEvaluation('success', {
+      speechAct: params.speechAct,
+      difficulty,
+      model,
+    });
+    return raw;
+  } catch (err) {
+    logger.trackEvaluation('failed', {
+      speechAct: params.speechAct,
+      difficulty,
+      model,
+      error: err,
+    });
+    throw err;
+  }
 }
 
 export function getPromptVersion(): string {

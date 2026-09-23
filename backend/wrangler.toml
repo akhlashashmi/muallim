@@ -14,5 +14,10 @@ binding = "DB"
 database_name = "teacher_research_db"
 database_id = "233ade15-a469-43ba-9b05-2d978ee296e8"
 
+# Cloudflare Workers Analytics Engine Binding (10 Million Free Data Points / month, 0 D1 writes)
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "speech_acts_telemetry"
+
 [vars]
 ENVIRONMENT = "production"
