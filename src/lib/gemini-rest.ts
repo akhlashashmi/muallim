@@ -285,7 +285,26 @@ export async function evaluateOrCoachResponse(params: EvaluateOrCoachParams): Pr
 
   const scenarioTitle = params.scenario?.scenario?.title || 'Active Scenario';
 
-  const userPrompt = `[ACTIVE TASK CONTEXT]
+  const userPrompt =
+    mode === 'assessment'
+      ? `[ACTIVE ASSESSMENT SCENARIO]
+TARGET SPEECH ACT: ${params.speechAct.toUpperCase()}
+SCENARIO TITLE: ${scenarioTitle}
+SCENARIO SITUATION: "${scenarioDesc}"
+PROMPT QUESTION: "${params.scenario?.scenario?.promptQuestion || 'Respond appropriately in English.'}"
+
+[STUDENT SUBMISSION FOR THIS SCENARIO]:
+"${params.studentResponse}"
+
+ASSESSMENT EVALUATION INSTRUCTIONS:
+1. Grade the student's submission strictly against this scenario's pragmatic requirements.
+2. Even if the submission is incorrect, off-target, inappropriate, or uses the wrong speech act (e.g. asking to swap seats when asked to apologize for an overdue book), you MUST evaluate it as an assessment attempt:
+   - Assign a low score (1-3/10) with rating "needs_refinement".
+   - In "summary" and "improvements", explain clearly what pragmatic elements were missing for this specific scenario.
+   - In "modelResponse", provide an authentic, polite model response for this scenario.
+3. If the submission is appropriate, score fairly on politeness, directness, and formality (4-10/10).
+4. Set "isSpeechActAttempt": true and return a complete evaluation JSON object conforming to the schema.`
+      : `[ACTIVE TASK CONTEXT]
 MODE: ${mode.toUpperCase()}
 SCENARIO TITLE: ${scenarioTitle}
 SCENARIO SITUATION: "${scenarioDesc}"

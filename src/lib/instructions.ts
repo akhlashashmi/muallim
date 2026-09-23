@@ -444,21 +444,25 @@ export function buildInteractionSystemInstruction(
   const name = teacherName(gender);
   const lang = teachingLanguage === 'urdu' ? 'Urdu' : 'English';
   const scenarioBlock = formatScenarioContext(scenario);
-  const historyBlock = formatConversationHistory(history, studentName, name);
+  // IN ASSESSMENT MODE: Do NOT include prior turns from different scenarios to prevent cross-contamination.
+  const historyBlock = mode === 'assessment' ? '' : formatConversationHistory(history, studentName, name);
 
   const modeInstructions =
     mode === 'assessment'
-      ? `ACTIVE MODE: ASSESSMENT MODE
-- In Assessment Mode, you are formally assessing ${studentName}'s pragmatic competence for the active scenario.
-- If the student is asking for clarification about what to do or asking about the scenario:
-  * Set "isSpeechActAttempt": false.
-  * In "tutorReply", answer politely and concisely in ${lang} without giving away the complete model answer, and encourage them to attempt the scenario in their own words.
-- If the student provides a response to the scenario:
-  * Set "isSpeechActAttempt": true.
-  * Evaluate strictly against the pragmatic rubric for ${speechAct.toUpperCase()}.
-  * In "tutorReply", address ${studentName} by name with encouraging, constructive feedback.
-  * Distinguish pragmatic politeness from minor grammatical slips.
-  * Accept authentic, culturally understandable alternative expressions.`
+      ? `ACTIVE MODE: ASSESSMENT MODE (FORMAL PRAGMATIC EVALUATION)
+- In Assessment Mode, you are formally assessing ${studentName}'s pragmatic competence specifically for the active scenario: "${scenario?.scenario?.title || 'Active Scenario'}".
+- MANDATORY ASSESSMENT EVALUATION RULES:
+  * In Assessment Mode, EVERY student submission MUST be evaluated and scored as their response to this scenario.
+  * ALWAYS set "isSpeechActAttempt": true in Assessment Mode.
+  * ALWAYS complete all fields of the evaluation JSON schema (overallScore 1-10, rating, summary, dimensions, strengths, improvements, modelResponse).
+  * If the student provides an off-topic response, inappropriate response, wrong speech act (e.g. asking an unrelated question or requesting a seat swap when asked to apologize for a book), or very weak response:
+    - Grade it strictly according to the rubric (score 1-3/10, rating "needs_refinement").
+    - In "summary" and "improvements", explain clearly why the response did not fulfill the requirements of this specific scenario.
+    - In "modelResponse", provide an authentic, polite model response for this scenario.
+  * If the student provides an appropriate response:
+    - Score it based on politeness, directness, and formality (4-10/10).
+    - Distinguish pragmatic appropriateness from minor grammatical slips.
+  * NEVER return isSpeechActAttempt: false in Assessment Mode.`
       : `ACTIVE MODE: LEARNING MODE
 - In Learning Mode, your mission is to be an extraordinarily supportive, patient, and inspiring tutor guiding ${studentName} in practicing polite ${speechAct}s.
 - IF STUDENT ASKS A QUESTION, ASKS FOR HELP, SAYS THEY DON'T KNOW WHAT TO SAY, OR FOLLOWS UP ON PREVIOUS FEEDBACK/VOICE CALLS:

@@ -5,6 +5,7 @@ import type {
   DifficultyLevel,
   EvaluationPayload,
   SpeechAct,
+  ChatMessage,
 } from '../types/api';
 import { buildSessionScenarioSlots, TOTAL_SESSION_SCENARIOS } from './adaptive-scenarios';
 
@@ -349,3 +350,77 @@ export function getSessionProgress(session: AssessmentSession): {
     isComplete,
   };
 }
+
+/**
+ * Reconstructs the complete message history for an in-progress or completed assessment session.
+ * Guarantees that every scenario presented retains its scenario card, response, and evaluation.
+ */
+export function reconstructMessagesFromAssessmentSession(
+  session: AssessmentSession,
+  studentName = 'Student'
+): ChatMessage[] {
+  const msgs: ChatMessage[] = [];
+  const firstName = studentName.split(' ')[0] || 'there';
+
+  for (let i = 0; i < session.slots.length; i++) {
+    const slot = session.slots[i];
+    if (slot.status === 'pending') {
+      // Future slots not yet reached
+      break;
+    }
+
+    const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
+    const progressInAct = (i % 5) + 1;
+
+    // 1. Assistant scenario prompt message
+    msgs.push({
+      id: `slot-scenario-${slot.scenarioId}-${i}`,
+      role: 'assistant',
+      text: `**Scenario ${i + 1} of ${session.slots.length}** — ${actLabel} (${progressInAct}/5)\n\nRead the situation below, ${firstName}, and respond in English as you naturally would.`,
+      scenario: {
+        speechAct: slot.speechAct,
+        scenario: {
+          title: slot.scenarioTitle,
+          context: slot.scenarioContext,
+          relationship: 'You → Other',
+          powerDistance: 'medium',
+          imposition: 'medium',
+          description: slot.scenarioDescription,
+          promptQuestion: slot.scenarioPromptQuestion,
+        },
+      },
+      timestamp: slot.responseTimestamp
+        ? new Date(slot.responseTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : undefined,
+    });
+
+    // 2. Student response (if submitted)
+    if (slot.studentResponse) {
+      msgs.push({
+        id: `slot-response-${slot.scenarioId}-${i}`,
+        role: 'user',
+        text: slot.studentResponse,
+        timestamp: slot.responseTimestamp
+          ? new Date(slot.responseTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : undefined,
+      });
+
+      // 3. Evaluation feedback
+      if (slot.evaluation) {
+        msgs.push({
+          id: `slot-eval-${slot.scenarioId}-${i}`,
+          role: 'assistant',
+          text: slot.evaluation.summary || '',
+          evaluation: slot.evaluation,
+          evaluatedResponse: slot.studentResponse,
+          timestamp: slot.responseTimestamp
+            ? new Date(slot.responseTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : undefined,
+        });
+      }
+    }
+  }
+
+  return msgs;
+}
+

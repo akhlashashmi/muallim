@@ -225,12 +225,29 @@ export function parseInteractionResponse(
   raw: string,
   fallbackAct: SpeechAct,
   currentDifficulty: DifficultyLevel,
-  studentText = ''
+  studentText = '',
+  mode: 'learning' | 'assessment' = 'learning'
 ): {
   isSpeechActAttempt: boolean;
   tutorReply: string;
   evaluation?: EvaluationPayload;
 } {
+  // In Assessment Mode, EVERY submission is formally evaluated on the rubric.
+  // There are NO un-evaluated chat queries in assessment mode.
+  if (mode === 'assessment') {
+    const parsed = extractJson(raw);
+    const obj = (parsed && typeof parsed === 'object') ? (parsed as Record<string, unknown>) : null;
+    const rawTutorReply = obj ? asString(obj.tutorReply, 1500) : '';
+    const evalPayload = parseEvaluationResponse(raw, fallbackAct, currentDifficulty);
+
+    return {
+      isSpeechActAttempt: true,
+      tutorReply: formatMarkdownResponse(rawTutorReply),
+      evaluation: evalPayload,
+    };
+  }
+
+  // In Learning Mode: distinguish help queries / conversational questions from practice attempts
   const isHelpQuery = isQuestionOrHelpQuery(studentText);
   const parsed = extractJson(raw);
 

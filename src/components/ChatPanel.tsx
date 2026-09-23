@@ -28,7 +28,7 @@ import { formatMarkdownResponse } from '../lib/markdown-utils';
 import { ScenarioCard, TeachingBlock, EvaluationCard } from './DynamicCards';
 import { AssessmentProgressBar } from './AssessmentProgressBar';
 import { SessionSummaryCard } from './SessionSummaryCard';
-import { isSessionComplete, getSessionProgress } from '../lib/assessment-session';
+import { isSessionComplete, getSessionProgress, getCurrentSlot } from '../lib/assessment-session';
 
 type ChatPanelProps = {
   mode: 'learning' | 'assessment';
@@ -57,6 +57,7 @@ type ChatPanelProps = {
   /* Assessment session props */
   activeAssessmentSession?: AssessmentSession | null;
   onStartAssessmentSession?: () => void;
+  onResumeAssessmentSession?: () => void;
   onAdvanceAssessmentSlot?: () => void;
   onRetryMessage?: (failedMessageId: string) => void;
 };
@@ -121,6 +122,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   onNextScenario,
   activeAssessmentSession,
   onStartAssessmentSession,
+  onResumeAssessmentSession,
   onAdvanceAssessmentSlot,
   onRetryMessage,
 }) => {
@@ -142,8 +144,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    const newHeight = Math.min(Math.max(el.scrollHeight, 24), 160);
-    el.style.height = `${newHeight}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   };
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -203,17 +204,25 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const assessmentSessionComplete = hasActiveAssessmentSession && isSessionComplete(activeAssessmentSession!);
   const assessmentProgress = hasActiveAssessmentSession ? getSessionProgress(activeAssessmentSession!) : null;
 
-  // In assessment mode, "next scenario" means advancing the structured session slot
+  // In assessment mode, check if the current slot is evaluated or if last message has evaluation
+  const currentSlot = hasActiveAssessmentSession ? getCurrentSlot(activeAssessmentSession!) : null;
+  const isCurrentSlotEvaluated = currentSlot
+    ? currentSlot.status === 'completed' || !!currentSlot.evaluation
+    : false;
+
   const lastMessage = messages[messages.length - 1];
+  const isLastMessageEvaluated =
+    lastMessage?.role === 'assistant' &&
+    !lastMessage.pending &&
+    !lastMessage.failed &&
+    !!lastMessage.evaluation;
+
   const showAssessmentNextBtn =
     isAssessmentMode &&
     hasActiveAssessmentSession &&
     !assessmentSessionComplete &&
     !isCallActive &&
-    lastMessage?.role === 'assistant' &&
-    !lastMessage.pending &&
-    !lastMessage.failed &&
-    !!lastMessage.evaluation;
+    (isCurrentSlotEvaluated || isLastMessageEvaluated);
 
   return (
     <section className="chat-panel-root" aria-label="ChatGPT-style Pragmatics Workspace">
@@ -304,15 +313,40 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     immediate AI feedback, and move to the next scenario. Your session data is saved for research analysis.
                   </p>
 
-                  {onStartAssessmentSession && (
-                    <button
-                      type="button"
-                      className="assessment-start-btn"
-                      onClick={onStartAssessmentSession}
-                    >
-                      <Play size={18} />
-                      Start Assessment Session
-                    </button>
+                  {hasActiveAssessmentSession && !assessmentSessionComplete ? (
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                      {onResumeAssessmentSession && (
+                        <button
+                          type="button"
+                          className="assessment-start-btn"
+                          onClick={onResumeAssessmentSession}
+                        >
+                          <Play size={18} />
+                          Resume Scenario {(assessmentProgress?.completed || 0) + 1} of 15
+                        </button>
+                      )}
+                      {onStartAssessmentSession && (
+                        <button
+                          type="button"
+                          className="assessment-start-btn"
+                          style={{ background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1' }}
+                          onClick={onStartAssessmentSession}
+                        >
+                          Start Over
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    onStartAssessmentSession && (
+                      <button
+                        type="button"
+                        className="assessment-start-btn"
+                        onClick={onStartAssessmentSession}
+                      >
+                        <Play size={18} />
+                        Start Assessment Session
+                      </button>
+                    )
                   )}
                 </div>
               ) : (
@@ -552,7 +586,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 value={draft}
                 onChange={handleTextareaChange}
                 onKeyDown={handleKeyDown}
-                disabled={isSending}
+                disabled={isSending || (isAssessmentMode && showAssessmentNextBtn)}
                 maxLength={1500}
                 aria-label="Your response"
               />
