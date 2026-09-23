@@ -1140,50 +1140,31 @@ export default function App() {
 
         syncAssessmentHistorySession(updatedSession, slot.speechAct, finalMessages);
       } catch (err) {
-        console.warn('[Assessment] AI scenario generation failed, using curated adaptive scenario bank fallback:', err);
-        const fallback = getAdaptiveScenario(
-          slot.speechAct,
-          session.difficultyLevel || studentProfile.difficultyLevel || 'intermediate'
-        );
-        const updatedSlots = [...session.slots];
-        updatedSlots[slotIdx] = {
-          ...slot,
-          scenarioId: fallback.id,
-          scenarioTitle: fallback.title,
-          scenarioDescription: fallback.description,
-          scenarioContext: fallback.context,
-          scenarioPromptQuestion: fallback.promptQuestion,
+        console.error('[Assessment] Failed to generate scenario with retry:', err);
+        const actLabel = slot.speechAct.charAt(0).toUpperCase() + slot.speechAct.slice(1);
+        const errorText = err instanceof Error && err.message.includes('API Key')
+          ? `Please add your Gemini API Key in Settings to generate AI scenarios for **${actLabel}**, or click **Use Standard Scenario** below.`
+          : `Unable to generate scenario for **${actLabel}** right now due to a network or AI service error. Please check your connection and API key.`;
+
+        const failMsg: ChatMessage = {
+          id: `slot-fail-${slotIdx}-${Date.now()}`,
+          role: 'assistant',
+          text: errorText,
+          failed: true,
+          errorType: 'scenario_generation',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         };
 
-        const updatedSession: AssessmentSession = {
-          ...session,
-          slots: updatedSlots,
-        };
-
-        setActiveAssessmentSession(updatedSession);
-        saveAssessmentSession(updatedSession);
-        void syncAssessmentSessionToCloud(updatedSession, studentProfile);
-
-        const finalMessages = presentAssessmentSlot(updatedSession, slotIdx, baseMessages);
-
-        setSessionsByMode((prev) => {
-          const next = {
-            ...prev,
-            assessment: {
-              ...prev.assessment,
-              messages: finalMessages,
-              selectedSpeechAct: slot.speechAct,
-              activeSessionId: session.id,
-              attemptNumber: 1,
-            },
-          };
-          try {
-            localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
-          } catch { /* ignore */ }
-          return next;
-        });
-
-        syncAssessmentHistorySession(updatedSession, slot.speechAct, finalMessages);
+        setSessionsByMode((prev) => ({
+          ...prev,
+          assessment: {
+            ...prev.assessment,
+            messages: [...baseMessages, failMsg],
+            selectedSpeechAct: slot.speechAct,
+            activeSessionId: session.id,
+            attemptNumber: 1,
+          },
+        }));
       }
     },
     [
@@ -1416,14 +1397,45 @@ export default function App() {
   }, [activeMode, activeAssessmentSession, sessionsByMode.assessment.messages, loadAndPresentAssessmentSlot]);
 
   /**
-   * Resilient Checkpoint Retry: Re-attempts evaluation without losing the student's answer.
+   * Resilient Checkpoint Retry: Re-attempts either scenario generation or evaluation.
    */
-  const handleRetryEvaluation = (failedMessageId: string) => {
+  const handleRetryMessage = (failedMessageId: string) => {
     const targetMode = activeMode;
     const current = sessionsByMode[targetMode];
     const failedIdx = current.messages.findIndex((m) => m.id === failedMessageId);
-    if (failedIdx <= 0) return;
+    if (failedIdx < 0) return;
 
+    const failedMsg = current.messages[failedIdx];
+    const isScenarioFailure =
+      failedMsg.errorType === 'scenario_generation' ||
+      failedMsg.id.startsWith('slot-fail') ||
+      failedMsg.text.toLowerCase().includes('generate scenario') ||
+      failedIdx === 0 ||
+      (failedIdx > 0 && current.messages[failedIdx - 1].role !== 'user');
+
+    if (isScenarioFailure) {
+      // ── SCENARIO GENERATION RETRY ──
+      const cleanMessages = current.messages.filter((m) => m.id !== failedMessageId);
+      setSessionsByMode((prev) => ({
+        ...prev,
+        [targetMode]: {
+          ...prev[targetMode],
+          messages: cleanMessages,
+        },
+      }));
+
+      if (targetMode === 'assessment' && activeAssessmentSession) {
+        const match = failedMessageId.match(/slot-fail-(\d+)/);
+        const slotIdx = match ? parseInt(match[1], 10) : activeAssessmentSession.currentSlotIndex;
+        void loadAndPresentAssessmentSlot(activeAssessmentSession, slotIdx, cleanMessages);
+      } else {
+        const act = current.selectedSpeechAct || 'request';
+        void handleStartSpeechAct(act, targetMode);
+      }
+      return;
+    }
+
+    // ── EVALUATION RETRY ──
     const userMsg = current.messages[failedIdx - 1];
     if (!userMsg || userMsg.role !== 'user') return;
 
@@ -1432,12 +1444,72 @@ export default function App() {
       ...prev,
       [targetMode]: {
         ...prev[targetMode],
-        messages: prev[targetMode].messages.filter((m) => m.id !== failedMessageId),
+        messages: current.messages.filter((m) => m.id !== failedMessageId),
       },
     }));
 
     // Re-evaluate with the preserved user text
     void handleSendMessage(userMsg.text);
+  };
+
+  /**
+   * Instant offline/fallback scenario trigger if AI service is unavailable.
+   */
+  const handleFallbackScenario = (failedMessageId: string) => {
+    const targetMode = activeMode;
+    const current = sessionsByMode[targetMode];
+    const cleanMessages = current.messages.filter((m) => m.id !== failedMessageId);
+
+    if (targetMode === 'assessment' && activeAssessmentSession) {
+      const match = failedMessageId.match(/slot-fail-(\d+)/);
+      const slotIdx = match ? parseInt(match[1], 10) : activeAssessmentSession.currentSlotIndex;
+      const slot = activeAssessmentSession.slots[slotIdx];
+      if (!slot) return;
+
+      const fallback = getAdaptiveScenario(
+        slot.speechAct,
+        activeAssessmentSession.difficultyLevel || studentProfile.difficultyLevel || 'intermediate'
+      );
+      const updatedSlots = [...activeAssessmentSession.slots];
+      updatedSlots[slotIdx] = {
+        ...slot,
+        scenarioId: fallback.id,
+        scenarioTitle: fallback.title,
+        scenarioDescription: fallback.description,
+        scenarioContext: fallback.context,
+        scenarioPromptQuestion: fallback.promptQuestion,
+      };
+
+      const updatedSession: AssessmentSession = {
+        ...activeAssessmentSession,
+        slots: updatedSlots,
+      };
+
+      setActiveAssessmentSession(updatedSession);
+      saveAssessmentSession(updatedSession);
+      void syncAssessmentSessionToCloud(updatedSession, studentProfile);
+
+      const finalMessages = presentAssessmentSlot(updatedSession, slotIdx, cleanMessages);
+
+      setSessionsByMode((prev) => {
+        const next = {
+          ...prev,
+          assessment: {
+            ...prev.assessment,
+            messages: finalMessages,
+            selectedSpeechAct: slot.speechAct,
+            activeSessionId: updatedSession.id,
+            attemptNumber: 1,
+          },
+        };
+        try {
+          localStorage.setItem(ACTIVE_SESSIONS_STORAGE_KEY, JSON.stringify(next));
+        } catch { /* ignore */ }
+        return next;
+      });
+
+      syncAssessmentHistorySession(updatedSession, slot.speechAct, finalMessages);
+    }
   };
 
 
@@ -2147,7 +2219,8 @@ export default function App() {
             onStartAssessmentSession={handleStartAssessmentSession}
             onResumeAssessmentSession={handleResumeAssessmentSession}
             onAdvanceAssessmentSlot={handleAdvanceAssessmentSlot}
-            onRetryMessage={handleRetryEvaluation}
+            onRetryMessage={handleRetryMessage}
+            onFallbackScenario={handleFallbackScenario}
           />
         )}
 

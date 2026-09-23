@@ -96,6 +96,8 @@ export type ChatMessage = {
   evaluation?: EvaluationPayload;
   /** The student's original response this evaluation refers to */
   evaluatedResponse?: string;
+  /** Indicates whether failure occurred during scenario generation or response evaluation */
+  errorType?: 'scenario_generation' | 'evaluation';
 };
 
 /* ── Structured Assessment Session (15 scenarios) ── */

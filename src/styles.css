@@ -4841,6 +4841,36 @@ input:checked + .toggle-slider:before {
   transform: none;
 }
 
+.error-retry-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.error-fallback-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: #ffffff;
+  color: #991b1b;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.error-fallback-btn:hover {
+  background: #fef2f2;
+  border-color: #dc2626;
+  transform: translateY(-1px);
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    ADMIN RESEARCH DATA PORTAL & TRANSCRIPTS INSPECTOR
    ═══════════════════════════════════════════════════════════════════════ */

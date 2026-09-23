@@ -78,6 +78,7 @@ type ChatPanelProps = {
   onResumeAssessmentSession?: () => void;
   onAdvanceAssessmentSlot?: () => void;
   onRetryMessage?: (failedMessageId: string) => void;
+  onFallbackScenario?: (failedMessageId: string) => void;
 };
 
 const SPEECH_ACT_OPTIONS: Array<{
@@ -144,6 +145,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   onResumeAssessmentSession,
   onAdvanceAssessmentSlot,
   onRetryMessage,
+  onFallbackScenario,
 }) => {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -693,18 +695,48 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                                 <div className="chatgpt-error-retry-card">
                                   <div className="error-retry-info">
                                     <AlertCircle size={16} />
-                                    <span>Evaluation could not be completed. Your answer was safely preserved.</span>
+                                    <span>
+                                      {msg.errorType === 'scenario_generation' ||
+                                      msg.text?.toLowerCase().includes('generate scenario')
+                                        ? 'Scenario generation could not be completed.'
+                                        : 'Evaluation could not be completed. Your answer was safely preserved.'}
+                                    </span>
                                   </div>
-                                  <button
-                                    type="button"
-                                    className="error-retry-btn"
-                                    onClick={() => onRetryMessage(msg.id)}
-                                    disabled={isSending}
-                                    title="Click to re-attempt evaluation without losing your response"
-                                  >
-                                    <RotateCcw size={13} />
-                                    <span>Retry Evaluation</span>
-                                  </button>
+                                  <div className="error-retry-actions">
+                                    <button
+                                      type="button"
+                                      className="error-retry-btn"
+                                      onClick={() => onRetryMessage(msg.id)}
+                                      disabled={isSending}
+                                      title={
+                                        msg.errorType === 'scenario_generation' ||
+                                        msg.text?.toLowerCase().includes('generate scenario')
+                                          ? 'Click to retry scenario generation'
+                                          : 'Click to re-attempt evaluation without losing your response'
+                                      }
+                                    >
+                                      <RotateCcw size={13} />
+                                      <span>
+                                        {msg.errorType === 'scenario_generation' ||
+                                        msg.text?.toLowerCase().includes('generate scenario')
+                                          ? 'Retry Generation'
+                                          : 'Retry Evaluation'}
+                                      </span>
+                                    </button>
+
+                                    {(msg.errorType === 'scenario_generation' ||
+                                      msg.text?.toLowerCase().includes('generate scenario')) &&
+                                      onFallbackScenario && (
+                                        <button
+                                          type="button"
+                                          className="error-fallback-btn"
+                                          onClick={() => onFallbackScenario(msg.id)}
+                                          title="Use pre-built Pakistani college curriculum scenario"
+                                        >
+                                          <span>Use Standard Scenario</span>
+                                        </button>
+                                      )}
+                                  </div>
                                 </div>
                               )}
 
