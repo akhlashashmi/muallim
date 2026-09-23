@@ -1,5 +1,6 @@
 import type { TeacherGender, GradeLevel, SpeechAct, DifficultyLevel, ChatMessage, ScenarioPayload } from '../types/api';
 import { buildLiveSystemInstruction, buildLiveKickoffPrompt } from './instructions';
+import { stripThinkingPreamble } from './markdown-utils';
 
 export const GEMINI_LIVE_MODEL_STORAGE = 'gemini_live_model_v1';
 export const DEFAULT_LIVE_MODEL = 'gemini-2.5-flash-native-audio-latest';
@@ -223,13 +224,20 @@ export class GeminiLiveClient {
             // Teacher speech transcription (outputTranscription)
             const outTranscription =
               serverContent.outputTranscription || serverContent.output_transcription;
-            const assistantText =
-              (typeof outTranscription?.text === 'string' && outTranscription.text) ||
-              (Array.isArray(outTranscription?.parts)
-                ? outTranscription.parts.map((p: any) => p?.text || '').join('')
-                : '');
+            let assistantText = '';
+            if (typeof outTranscription?.text === 'string') {
+              assistantText = outTranscription.text;
+            } else if (Array.isArray(outTranscription?.parts)) {
+              assistantText = outTranscription.parts
+                .filter((p: any) => !p?.thought)
+                .map((p: any) => p?.text || '')
+                .join('');
+            }
             if (assistantText) {
-              this.options.callbacks.onTranscript('assistant', assistantText);
+              const cleanText = stripThinkingPreamble(assistantText);
+              if (cleanText) {
+                this.options.callbacks.onTranscript('assistant', cleanText);
+              }
             }
 
             // Audio parts from model turn
@@ -241,9 +249,12 @@ export class GeminiLiveClient {
                 if (inlineData?.data) {
                   const pcmBuffer = base64ToArrayBuffer(inlineData.data);
                   this.options.callbacks.onAudioData(pcmBuffer);
-                } else if (part.text && !assistantText) {
-                  this.options.callbacks.onTranscript('assistant', part.text);
                 }
+                // NOTE: We deliberately do NOT dispatch part.text to onTranscript!
+                // During live audio calls (responseModalities: ['AUDIO']), the model
+                // speaks via PCM audio, and spoken words are transcribed exclusively
+                // by outputTranscription. Any part.text in modelTurn.parts represents
+                // the model's internal thinking/reasoning, which must never be shown on screen.
               }
             }
 

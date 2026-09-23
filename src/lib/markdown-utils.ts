@@ -3,10 +3,72 @@
  * Converts raw/unformatted LLM text and inline lists into clean, structured Markdown.
  */
 
+/**
+ * Strips internal AI reasoning, chain-of-thought blocks, stage directions,
+ * and meta-planning narrative from tutor responses or live spoken transcripts.
+ */
+export function stripThinkingPreamble(rawText: string): string {
+  if (!rawText || typeof rawText !== 'string') return '';
+  let cleaned = rawText;
+
+  // 1. Remove XML/HTML-like thought or thinking blocks: <thought>...</thought>, <thinking>...</thinking>
+  cleaned = cleaned.replace(/<(?:thought|thinking)\b[^>]*>[\s\S]*?<\/(?:thought|thinking)>/gi, '');
+  cleaned = cleaned.replace(/^<(?:thought|thinking)\b[^>]*>[\s\S]*/gi, '');
+
+  // 2. Remove bracketed thoughts like [Thought: ...] or [Thinking: ...]
+  cleaned = cleaned.replace(/^\[(?:thought|thinking)[^\]]*\]/gi, '');
+
+  // 3. Detect meta-planning headings and preambles
+  const hasMetaHeading = /(?:^|\n)(?:#+\s*|\*\*)?(?:Initiating\s+(?:the\s+)?interaction|Suggesting\s+(?:a\s+)?speech\s+act|Analyzing\s+.*|Planning\s+.*|Formulating\s+.*|Thinking\s*:?|Reasoning\s*:?|Internal\s+thought\s*:?|Meta-plan\s*:?)(?:\*\*)?/i.test(cleaned.trim());
+  const hasMetaPreamble = /\b(I've taken on the role|My primary objective is|I'm prepared to transition|I'm focusing on ensuring|I've homed in on|I feel confident that this will provide|I'll craft a warm|setting the stage for)\b/i.test(cleaned);
+
+  if (hasMetaHeading || hasMetaPreamble) {
+    // Break into paragraphs
+    const paragraphs = cleaned.split(/\n\s*\n/);
+    const resultParagraphs: string[] = [];
+    let pastMeta = false;
+
+    for (const p of paragraphs) {
+      const trimmedP = p.trim();
+      if (!trimmedP) continue;
+
+      if (!pastMeta) {
+        // Skip heading
+        if (/^(?:#+\s*|\*\*)?(?:Initiating\s+(?:the\s+)?interaction|Suggesting\s+(?:a\s+)?speech\s+act|Analyzing\s+.*|Planning\s+.*|Formulating\s+.*|Thinking\s*:?|Reasoning\s*:?|Internal\s+thought\s*:?|Meta-plan\s*:?)(?:\*\*)?$/i.test(trimmedP)) {
+          continue;
+        }
+
+        // Check if paragraph contains meta-planning sentences
+        if (
+          /\b(I've taken on the role|My primary objective is|I'm prepared to|I'm focusing on ensuring|I've homed in on|I feel confident that this will provide|I'll craft a warm|setting the stage for)\b/i.test(trimmedP)
+        ) {
+          // If this paragraph transitions into direct spoken conversation, extract the spoken text:
+          const spokenMatch = trimmedP.match(/(?<=[.!?]\s+)(?:Hello\b|Hi\b|Good\s+(?:morning|afternoon|evening)\b|That's\s+a\b|Great\s+question\b|How\s+about\b|Let's\b|Would\s+you\b|Which\s+speech\b|Welcome\b|Thank\s+you\b|Thanks\b|I'd\s+recommend\b|Sure\b)[\s\S]*$/i);
+          if (spokenMatch) {
+            resultParagraphs.push(spokenMatch[0].trim());
+            pastMeta = true;
+          }
+          continue;
+        }
+
+        // If it didn't match meta sentence, then this paragraph is conversational
+        pastMeta = true;
+      }
+      resultParagraphs.push(trimmedP);
+    }
+
+    if (resultParagraphs.length > 0) {
+      cleaned = resultParagraphs.join('\n\n');
+    }
+  }
+
+  return cleaned.trim();
+}
+
 export function formatMarkdownResponse(rawText: string): string {
   if (!rawText || typeof rawText !== 'string') return '';
 
-  let text = rawText.trim();
+  let text = stripThinkingPreamble(rawText).trim();
 
   // If text already has well-structured markdown (contains headers and lists with newlines),
   // just normalize extra line breaks and return.

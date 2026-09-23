@@ -14,6 +14,7 @@ import {
   playCallEndTone,
   playCallErrorTone,
 } from '../lib/audio-cues';
+import { stripThinkingPreamble } from '../lib/markdown-utils';
 
 export type StartLiveCallOptions = LiveStartOptions;
 
@@ -359,7 +360,10 @@ export function useLiveAudioCall() {
                 const list = [...current.transcripts];
                 const last = list[list.length - 1];
                 if (last && last.speaker === speaker) {
-                  const updatedText = mergeStreamingText(last.text, text);
+                  let updatedText = mergeStreamingText(last.text, text);
+                  if (speaker === 'assistant') {
+                    updatedText = stripThinkingPreamble(updatedText);
+                  }
                   if (updatedText === last.text) {
                     return current;
                   }
@@ -373,13 +377,17 @@ export function useLiveAudioCall() {
 
                 // Speaker changed: finalize and trim previous speaker's message
                 if (last && last.speaker !== speaker) {
-                  const trimmedPrev = last.text.trim();
+                  const rawPrev = last.speaker === 'assistant' ? stripThinkingPreamble(last.text) : last.text;
+                  const trimmedPrev = rawPrev.trim();
                   if (trimmedPrev !== last.text) {
                     list[list.length - 1] = { ...last, text: trimmedPrev };
                   }
                 }
 
-                const initialText = text.trimStart();
+                let initialText = text.trimStart();
+                if (speaker === 'assistant') {
+                  initialText = stripThinkingPreamble(initialText);
+                }
                 if (!initialText.trim()) return current;
 
                 return {

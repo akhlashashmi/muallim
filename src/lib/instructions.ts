@@ -580,7 +580,9 @@ SPOKEN INTERACTION RULES:
 1. Keep spoken turns concise (1 to 3 spoken sentences).
 2. Ask one question or provide one prompt at a time.
 3. Model pragmatic language naturally in ${lang}.
-4. Allow ${studentName} time to formulate and speak their response.`;
+4. Allow ${studentName} time to formulate and speak their response.
+5. Speak ONLY direct conversational dialogue to ${studentName}. NEVER vocalize or output internal thoughts, stage directions, scene titles, or reasoning headers (such as "Initiating The Interaction" or "Suggesting a Speech Act").
+6. Do NOT include meta-commentary about your role or rationale. Speak naturally and directly to ${studentName}.`;
 }
 
 export function buildLiveKickoffPrompt(
@@ -597,12 +599,12 @@ export function buildLiveKickoffPrompt(
   const scenarioTitle = scenario?.scenario?.title;
 
   if (scenarioTitle && hasPriorTurns) {
-    return `[System: The student ${studentName} has joined via voice call midway through their ongoing ${mode} session on "${scenarioTitle}". In 1 short, warm spoken sentence, greet ${studentName}, acknowledge the ongoing scenario, and invite them to speak.]`;
+    return `[System: The student ${studentName} has joined via voice call midway through their ongoing ${mode} session on "${scenarioTitle}". In 1 short, warm spoken sentence, greet ${studentName}, acknowledge the ongoing scenario, and invite them to speak. Speak directly to them with zero stage directions, internal thoughts, or meta-planning.]`;
   }
 
   if (scenarioTitle) {
-    return `[System: The student ${studentName} has joined via voice call for their ${mode} session on "${scenarioTitle}". In 1 short, warm spoken sentence, greet ${studentName} and invite them to try saying their ${speechAct || 'response'} aloud.]`;
+    return `[System: The student ${studentName} has joined via voice call for their ${mode} session on "${scenarioTitle}". In 1 short, warm spoken sentence, greet ${studentName} and invite them to try saying their ${speechAct || 'response'} aloud. Speak directly to them with zero stage directions, internal thoughts, or meta-planning.]`;
   }
 
-  return `[System: The student ${studentName} has joined via voice call in ${mode} mode. In 1 short, warm spoken sentence, greet ${studentName} and ask which speech act they would like to practice: Request, Refusal, or Apology.]`;
+  return `[System: The student ${studentName} has joined via voice call in ${mode} mode. In 1 short, warm spoken sentence, greet ${studentName} and ask which speech act they would like to practice: Request, Refusal, or Apology. Speak directly to them with zero stage directions, internal thoughts, or meta-planning.]`;
 }

@@ -68,6 +68,7 @@ import {
   deleteAssessmentSessionFromCloud,
 } from './lib/cloud-client';
 import { useLiveAudioCall } from './hooks/useLiveAudioCall';
+import { stripThinkingPreamble } from './lib/markdown-utils';
 
 import { LoginScreen } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
@@ -129,6 +130,17 @@ function loadSavedSettings(): AppSettings {
   };
 }
 
+function sanitizeSavedMessages(messages: ChatMessage[]): ChatMessage[] {
+  if (!Array.isArray(messages)) return [];
+  return messages.map((m) => {
+    if (m.role === 'assistant' && m.text) {
+      const clean = stripThinkingPreamble(m.text).trim();
+      return clean !== m.text ? { ...m, text: clean } : m;
+    }
+    return m;
+  });
+}
+
 function loadSavedActiveSessions(): Record<'learning' | 'assessment', ModeSessionState> {
   const defaults: Record<'learning' | 'assessment', ModeSessionState> = {
     learning: { messages: [], selectedSpeechAct: null, activeSessionId: null, attemptNumber: 1 },
@@ -139,8 +151,16 @@ function loadSavedActiveSessions(): Record<'learning' | 'assessment', ModeSessio
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        learning: { ...defaults.learning, ...(parsed.learning || {}) },
-        assessment: { ...defaults.assessment, ...(parsed.assessment || {}) },
+        learning: {
+          ...defaults.learning,
+          ...(parsed.learning || {}),
+          messages: sanitizeSavedMessages(parsed.learning?.messages),
+        },
+        assessment: {
+          ...defaults.assessment,
+          ...(parsed.assessment || {}),
+          messages: sanitizeSavedMessages(parsed.assessment?.messages),
+        },
       };
     }
   } catch {
@@ -1336,7 +1356,8 @@ export default function App() {
       let updated = [...currentMessages];
       let hasChanges = false;
       callState.transcripts.forEach((t) => {
-        const clean = t.text.trim();
+        const rawClean = t.speaker === 'assistant' ? stripThinkingPreamble(t.text) : t.text;
+        const clean = rawClean.trim();
         if (!clean) return;
         const idx = updated.findIndex((m) => m.id === t.id);
         const time = new Date(t.timestamp).toLocaleTimeString([], {
